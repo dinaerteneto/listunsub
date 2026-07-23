@@ -1,0 +1,2 @@
+List-Unsubscribe: <mailto:unsub@substack.com>, <https://example.substack.com/unsubscribe>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click

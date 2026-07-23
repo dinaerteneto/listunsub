@@ -1,0 +1,2 @@
+List-Unsubscribe: <mailto:unsubscribe@sendgrid.net>, <https://sendgrid.net/unsubscribe?token=xyz>
+List-Unsubscribe-Post: List-Unsubscribe=One-Click
