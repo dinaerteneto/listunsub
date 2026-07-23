@@ -65,6 +65,25 @@ func main() {
 
 ## Uso — CLI
 
+### Pré-requisito: Credenciais OAuth do Google
+
+O CLI precisa de um Client ID e Client Secret do Google Cloud pra completar o fluxo OAuth.
+
+1. Acesse [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+2. Crie um projeto (ou selecione um existente)
+3. Vá em **APIs e Serviços** → **Biblioteca** → busque **"Gmail API"** → **Ativar**
+4. Vá em **Credenciais** → **Criar credenciais** → **ID do cliente OAuth**
+5. Tipo de aplicativo: **Aplicativo para computador** (Desktop app)
+6. Dê um nome (ex: `listunsub-cli`) e clique em **Criar**
+7. Copie o **Client ID** e **Client Secret** da tela de credenciais
+
+Exporte as variáveis no terminal:
+
+```bash
+export LISTUNSUB_GMAIL_CLIENT_ID="seu-client-id-aqui"
+export LISTUNSUB_GMAIL_CLIENT_SECRET="seu-client-secret-aqui"
+```
+
 ### 1. Conectar conta Gmail
 
 ```bash
