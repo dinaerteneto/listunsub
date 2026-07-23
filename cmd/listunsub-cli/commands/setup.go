@@ -60,8 +60,8 @@ func runSetup(ctx context.Context, email string) error {
 
 	fmt.Printf("Connecting account: %s\n", email)
 
-	// Step 2: Build OAuth config
-	conf, err := adapters.OAuthConfig()
+	// Step 2: Build OAuth config (prompt if env vars missing)
+	conf, err := getOAuthConfig()
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
@@ -116,6 +116,50 @@ func runSetup(ctx context.Context, email string) error {
 	fmt.Println("Run 'listunsub-cli list' to see your senders.")
 
 	return nil
+}
+
+// getOAuthConfig returns OAuth config from env vars, or prompts if missing.
+func getOAuthConfig() (*oauth2.Config, error) {
+	clientID := os.Getenv("LISTUNSUB_GMAIL_CLIENT_ID")
+	clientSecret := os.Getenv("LISTUNSUB_GMAIL_CLIENT_SECRET")
+
+	if clientID != "" && clientSecret != "" {
+		return adapters.NewOAuthConfig(clientID, clientSecret), nil
+	}
+
+	fmt.Println("\nGoogle OAuth credentials not found in environment variables.")
+	fmt.Println("You can set them via:")
+	fmt.Println("  export LISTUNSUB_GMAIL_CLIENT_ID='your-id'")
+	fmt.Println("  export LISTUNSUB_GMAIL_CLIENT_SECRET='your-secret'")
+	fmt.Println("\nOr enter them now:")
+
+	reader := bufio.NewReader(os.Stdin)
+
+	if clientID == "" {
+		fmt.Print("Google Client ID: ")
+		var err error
+		clientID, err = reader.ReadString('\n')
+		if err != nil {
+			return nil, fmt.Errorf("failed to read client ID: %w", err)
+		}
+		clientID = strings.TrimSpace(clientID)
+	}
+
+	if clientSecret == "" {
+		fmt.Print("Google Client Secret: ")
+		var err error
+		clientSecret, err = reader.ReadString('\n')
+		if err != nil {
+			return nil, fmt.Errorf("failed to read client secret: %w", err)
+		}
+		clientSecret = strings.TrimSpace(clientSecret)
+	}
+
+	if clientID == "" || clientSecret == "" {
+		return nil, fmt.Errorf("client ID and secret are required")
+	}
+
+	return adapters.NewOAuthConfig(clientID, clientSecret), nil
 }
 
 // promptEmail asks the user for their Gmail address interactively.

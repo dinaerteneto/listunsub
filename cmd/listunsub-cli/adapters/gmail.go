@@ -138,8 +138,7 @@ func (g *GmailAdapter) fetchMessageHeaders(ctx context.Context, svc *gmail.Servi
 	return headers, nil
 }
 
-// OAuthConfig returns the OAuth2 config. In production, client ID and secret
-// come from environment variables or a secure config source.
+// OAuthConfig returns the OAuth2 config from environment variables.
 func OAuthConfig() (*oauth2.Config, error) {
 	clientID := getEnv("LISTUNSUB_GMAIL_CLIENT_ID", "")
 	clientSecret := getEnv("LISTUNSUB_GMAIL_CLIENT_SECRET", "")
@@ -148,13 +147,18 @@ func OAuthConfig() (*oauth2.Config, error) {
 		return nil, fmt.Errorf("adapters: LISTUNSUB_GMAIL_CLIENT_ID and LISTUNSUB_GMAIL_CLIENT_SECRET must be set")
 	}
 
+	return NewOAuthConfig(clientID, clientSecret), nil
+}
+
+// NewOAuthConfig creates an OAuth2 config with explicit credentials.
+func NewOAuthConfig(clientID, clientSecret string) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
 		Endpoint:     google.Endpoint,
 		Scopes:       []string{GmailScope},
 		RedirectURL:  "http://localhost:8080/oauth2callback",
-	}, nil
+	}
 }
 
 // safeUnmarshalToken parses a stored token string into an oauth2.Token.
