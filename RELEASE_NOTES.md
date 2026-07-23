@@ -1,3 +1,16 @@
+# Release Notes — v0.2.0
+
+## listunsub-cli — Setup interativo + docs de OAuth
+
+### CLI
+- **setup** agora pede Client ID/Secret do Google interativamente via stdin quando `LISTUNSUB_GMAIL_CLIENT_ID`/`LISTUNSUB_GMAIL_CLIENT_SECRET` não estão setados — não precisa mais configurar env var antes de rodar `listunsub-cli setup`
+- 32 testes passando
+
+### Docs
+- Guia de credenciais OAuth documenta modo **Testing** do Google: como adicionar usuário de teste (Público-alvo → Usuários de teste) pra evitar `Erro 403: access_denied`
+
+---
+
 # Release Notes — v0.1.0
 
 ## listunsub — Toolkit de Higiene de Descadastro de E-mail
