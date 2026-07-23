@@ -3,7 +3,7 @@
 Toolkit open-source (MIT) pra higiene de descadastro de e-mail. Duas partes:
 
 1. **Lib Go** — parseia headers `List-Unsubscribe` (RFC 2369) e `List-Unsubscribe-Post` (RFC 8058) pra determinar como um remetente pode ser descadastrado. Zero dependências externas.
-2. **CLI** (`listunsub-cli`) — conecta na sua caixa Gmail, escaneia, e lista cada remetente junto com se ele suporta unsubscribe de um clique só.
+2. **CLI** (`listunsub-cli`) — conecta na sua caixa de entrada, escaneia, e lista cada remetente junto com se ele suporta unsubscribe de um clique só.
 
 ## Por que?
 
@@ -103,15 +103,75 @@ listunsub-cli config list
 listunsub-cli config remove user@gmail.com
 ```
 
-## Escopo do MVP
+## Adicionando um Novo Adapter
 
-- **Só Gmail** — provedores IMAP (Outlook, Hotmail, Yahoo) ficam pra Fase 2.
-- **Só detecção** — o CLI lista capacidade de unsubscribe, não executa o clique/envio.
-- **Público técnico** — assume conforto com ferramenta de linha de comando.
+O CLI usa o padrão **Adapter** com uma interface `MailSource` que abstrai o provedor de e-mail. Adicionar suporte a um novo provedor (Outlook, Yahoo, IMAP genérico) requer apenas:
 
-## Futuro SaaS
+1. Criar um novo arquivo em `cmd/listunsub-cli/adapters/`
+2. Implementar a interface `MailSource`
+3. Registrar no `factory.go`
 
-Este projeto open-source é a base de credibilidade pra um futuro produto SaaS privado que vai automatizar limpeza de caixa de entrada ainda mais — com execução real de unsubscribe, filtros inteligentes, e suporte multi-provedor. Quando estiver disponível, vai ser linkado aqui.
+### Passo 1: Criar o Adapter
+
+```go
+// cmd/listunsub-cli/adapters/outlook.go
+package adapters
+
+import (
+    "context"
+    "fmt"
+)
+
+// OutlookAdapter implements MailSource for Outlook/Hotmail via IMAP.
+type OutlookAdapter struct {
+    email string
+    // ... campos de conexão IMAP
+}
+
+// NewOutlookAdapter cria um novo adapter Outlook.
+func NewOutlookAdapter(email string, store keychain.Store) *OutlookAdapter {
+    return &OutlookAdapter{email: email}
+}
+
+// Fetch implementa MailSource.
+func (o *OutlookAdapter) Fetch(ctx context.Context, targetSenders []string) ([]RawHeaders, error) {
+    // 1. Conectar via IMAP usando credenciais do keychain
+    // 2. Buscar mensagens com headers List-Unsubscribe
+    // 3. Retornar []RawHeaders
+    return nil, fmt.Errorf("not yet implemented")
+}
+```
+
+### Passo 2: Registrar no Factory
+
+```go
+// cmd/listunsub-cli/adapters/factory.go
+func New(email string, store keychain.Store) (MailSource, error) {
+    // ... validação de email ...
+
+    domain := strings.ToLower(email[at+1:])
+
+    switch domain {
+    case "gmail.com":
+        return NewGmailAdapter(email, store), nil
+    case "outlook.com", "hotmail.com":
+        return NewOutlookAdapter(email, store), nil  // ← novo
+    default:
+        return nil, fmt.Errorf("provider for %q not supported", domain)
+    }
+}
+```
+
+### Passo 3: Testar
+
+```go
+// cmd/listunsub-cli/adapters/outlook_test.go
+func TestOutlookAdapter_Fetch(t *testing.T) {
+    // Mock IMAP connection, test header extraction
+}
+```
+
+**Pronto.** O CLI agora suporta Outlook sem nenhuma mudança nos comandos `setup`, `list`, ou `config`. O padrão adapter isola completamente a lógica de provedor.
 
 ## Estrutura do Projeto
 
@@ -133,8 +193,17 @@ listunsub/
 │   ├── config/                     # config YAML
 │   ├── keychain/                   # wrapper go-keyring
 │   └── anonymize/                  # scrub de dado pessoal (dev-only)
-└── docs/                           # documentação adicional
 ```
+
+## Escopo do MVP
+
+- **Só Gmail** — provedores IMAP (Outlook, Hotmail, Yahoo) ficam pra Fase 2.
+- **Só detecção** — o CLI lista capacidade de unsubscribe, não executa o clique/envio.
+- **Público técnico** — assume conforto com ferramenta de linha de comando.
+
+## Futuro SaaS
+
+Este projeto open-source é a base de credibilidade pra um futuro produto SaaS privado que vai automatizar limpeza de caixa de entrada ainda mais — com execução real de unsubscribe, filtros inteligentes, e suporte multi-provedor. Quando estiver disponível, vai ser linkado aqui.
 
 ## Licença
 

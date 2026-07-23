@@ -1,0 +1,14 @@
+# Compozy task files
+.compozy/
+
+# Design docs (internal)
+docs/
+
+# Binaries
+*_test
+listunsub-cli
+examples/basic/basic
+
+# OS files
+.DS_Store
+Thumbs.db
