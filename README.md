@@ -76,6 +76,9 @@ O CLI precisa de um Client ID e Client Secret do Google Cloud pra completar o fl
 5. Tipo de aplicativo: **Aplicativo para computador** (Desktop app)
 6. Dê um nome (ex: `listunsub-cli`) e clique em **Criar**
 7. Copie o **Client ID** e **Client Secret** da tela de credenciais
+8. Vá em **Público-alvo** (Audience) → seção **Usuários de teste** → **Add users** → adicione seu e-mail Gmail
+
+> **Por quê o passo 8?** Enquanto o app OAuth estiver em modo **Testing** (padrão pra projeto novo), só e-mails cadastrados como usuários de teste conseguem logar. Sem esse passo o navegador mostra `Erro 403: access_denied` — "app não concluiu o processo de verificação do Google". Não precisa submeter o app pra verificação completa do Google; modo Testing aceita até 100 usuários de teste sem isso.
 
 Exporte as variáveis no terminal:
 
