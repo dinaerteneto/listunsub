@@ -1,0 +1,141 @@
+# listunsub
+
+Toolkit open-source (MIT) pra higiene de descadastro de e-mail. Duas partes:
+
+1. **Lib Go** — parseia headers `List-Unsubscribe` (RFC 2369) e `List-Unsubscribe-Post` (RFC 8058) pra determinar como um remetente pode ser descadastrado. Zero dependências externas.
+2. **CLI** (`listunsub-cli`) — conecta na sua caixa Gmail, escaneia, e lista cada remetente junto com se ele suporta unsubscribe de um clique só.
+
+## Por que?
+
+- **Pra desenvolvedores**: tira o trabalho de parsear header de unsubscribe na mão ao construir qualquer coisa relacionada a e-mail.
+- **Pra usuários técnicos**: dá visibilidade de quais newsletters/remetentes dá pra descadastrar de forma limpa sem vasculhar e-mail por e-mail.
+
+## Privacidade
+
+Tudo roda localmente. Credenciais nunca saem da sua máquina. OAuth do Google (vê consentimento, nunca sua senha). Token guardado no keychain do SO. Sem backend, sem banco de dados, sem coleta de dado.
+
+## Instalação
+
+### Lib
+
+```bash
+go get github.com/dinaerteneto/listunsub
+```
+
+### CLI
+
+```bash
+go install github.com/dinaerteneto/listunsub/cmd/listunsub-cli@latest
+```
+
+Ou clone e build local:
+
+```bash
+git clone https://github.com/dinaerteneto/listunsub.git
+cd listunsub/cmd/listunsub-cli
+go build -o listunsub-cli .
+```
+
+## Uso — Lib
+
+```go
+package main
+
+import (
+    "fmt"
+    "log"
+
+    "github.com/dinaerteneto/listunsub"
+)
+
+func main() {
+    listUnsub := "<mailto:unsub@substack.com>, <https://example.substack.com/unsubscribe>"
+    listUnsubPost := "List-Unsubscribe=One-Click"
+
+    result, err := listunsub.Parse(listUnsub, listUnsubPost)
+    if err != nil {
+        log.Fatalf("parse failed: %v", err)
+    }
+
+    fmt.Printf("Mailto URI: %s\n", result.MailtoURI)
+    fmt.Printf("HTTP URL:   %s\n", result.HTTPURL)
+    fmt.Printf("One-click:  %v\n", result.SupportsOneClick)
+}
+```
+
+## Uso — CLI
+
+### 1. Conectar conta Gmail
+
+```bash
+listunsub-cli setup
+```
+
+O wizard pede seu e-mail Gmail, abre o navegador pro consentimento OAuth, testa a conexão, e guarda a credencial no keychain do SO.
+
+### 2. Listar remetentes
+
+```bash
+listunsub-cli list
+```
+
+Mostra tabela com remetente, quantidade de e-mails, e suporte a one-click unsubscribe.
+
+```
+Sender                      Messages  One-Click
+------                      --------  ---------
+news@substack.com           42        Yes
+alerts@mailchimp.com        15        No
+noreply@sendgrid.net        8         Yes
+```
+
+Flags opcionais:
+- `--email` — escolhe qual conta escanear (default: primeira configurada)
+- `--show-links` — mostra URLs/mailto de unsubscribe
+
+### 3. Gerenciar contas
+
+```bash
+# Ver contas conectadas
+listunsub-cli config list
+
+# Remover uma conta
+listunsub-cli config remove user@gmail.com
+```
+
+## Escopo do MVP
+
+- **Só Gmail** — provedores IMAP (Outlook, Hotmail, Yahoo) ficam pra Fase 2.
+- **Só detecção** — o CLI lista capacidade de unsubscribe, não executa o clique/envio.
+- **Público técnico** — assume conforto com ferramenta de linha de comando.
+
+## Futuro SaaS
+
+Este projeto open-source é a base de credibilidade pra um futuro produto SaaS privado que vai automatizar limpeza de caixa de entrada ainda mais — com execução real de unsubscribe, filtros inteligentes, e suporte multi-provedor. Quando estiver disponível, vai ser linkado aqui.
+
+## Estrutura do Projeto
+
+```
+listunsub/
+├── go.mod                          # módulo da lib (zero deps externas)
+├── listunsub.go                    # Parse, ParseOneClickPost, Result
+├── errors.go                       # ErrEmptyHeader, ErrMalformedHeader
+├── listunsub_test.go               # testes table-driven
+├── testdata/                       # fixtures anonimizadas
+│   ├── substack/
+│   ├── mailchimp/
+│   └── sendgrid/
+├── examples/basic/main.go          # exemplo de uso da lib
+├── cmd/listunsub-cli/              # módulo do CLI (go.mod isolado)
+│   ├── main.go                     # bootstrap cobra
+│   ├── commands/                   # setup, list, config
+│   ├── adapters/                   # MailSource, factory, GmailAdapter
+│   ├── config/                     # config YAML
+│   ├── keychain/                   # wrapper go-keyring
+│   └── anonymize/                  # scrub de dado pessoal (dev-only)
+└── docs/                           # documentação adicional
+```
+
+## Licença
+
+MIT. Ver [LICENSE](LICENSE).
