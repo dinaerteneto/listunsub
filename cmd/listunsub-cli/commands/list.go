@@ -275,6 +275,7 @@ func groupBySender(headers []adapters.RawHeaders, seenSenders map[string]bool) [
 		}
 
 		m[sender].MessageCount++
+		m[sender].MessageIDs = append(m[sender].MessageIDs, h.MessageID)
 		if result.SupportsOneClick {
 			m[sender].SupportsOneClick = true
 		}

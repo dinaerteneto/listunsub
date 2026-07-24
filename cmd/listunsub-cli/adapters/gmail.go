@@ -324,7 +324,7 @@ func (g *GmailAdapter) fetchHeadersConcurrent(ctx context.Context, svc *gmail.Se
 
 			call := svc.Users.Messages.Get("me", msgID).
 				Format("metadata").
-				Fields("payload/headers")
+				Fields("id,payload/headers")
 
 			m, err := doWithRetry(func() (*gmail.Message, error) {
 				return call.Do()
