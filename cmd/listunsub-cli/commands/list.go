@@ -78,7 +78,7 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 	fmt.Fprintf(os.Stderr, "Scanning inbox for %s...\n", email)
 
 	uc := usecases.NewListUseCase(src, cfg.TargetSenders)
-	summaries, err := uc.Execute(ctx)
+	summaries, err := uc.Execute(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("list: failed to process inbox: %w", err)
 	}

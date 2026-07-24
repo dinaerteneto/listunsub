@@ -44,7 +44,8 @@ var _ MailSource = (*GmailAdapter)(nil)
 
 // Fetch retrieves raw unsubscribe-related headers for messages matching the
 // given target senders. An empty targetSenders slice fetches all messages.
-func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string) ([]RawHeaders, error) {
+// Passing nil or an empty FetchOptions preserves backward-compatible behavior.
+func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *FetchOptions) ([]RawHeaders, error) {
 	svc, err := g.gmailService(ctx)
 	if err != nil {
 		return nil, err

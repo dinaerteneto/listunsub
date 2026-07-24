@@ -17,7 +17,7 @@ type mockMailSourceForUnsub struct {
 	err     error
 }
 
-func (m *mockMailSourceForUnsub) Fetch(ctx context.Context, targetSenders []string) ([]adapters.RawHeaders, error) {
+func (m *mockMailSourceForUnsub) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
 	return m.headers, m.err
 }
 

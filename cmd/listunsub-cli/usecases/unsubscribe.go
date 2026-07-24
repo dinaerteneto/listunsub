@@ -41,7 +41,7 @@ func NewUnsubscribeUseCase(mailSource adapters.MailSource, httpClient *http.Clie
 // Execute fetches headers for the sender, parses them, and optionally executes unsubscribe.
 func (u *UnsubscribeUseCase) Execute(ctx context.Context, sender string, execute bool) (*UnsubscribeResult, error) {
 	// Fetch headers for the sender
-	rawHeaders, err := u.mailSource.Fetch(ctx, []string{sender})
+	rawHeaders, err := u.mailSource.Fetch(ctx, []string{sender}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("unsubscribe: failed to fetch headers: %w", err)
 	}

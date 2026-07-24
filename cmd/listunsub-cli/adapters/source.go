@@ -9,9 +9,20 @@ type RawHeaders struct {
 	ListUnsubscribePost string // raw List-Unsubscribe-Post header value
 }
 
+// FetchOptions carries pagination, search, and incremental saving parameters.
+// Passing nil or &FetchOptions{} preserves current behavior.
+type FetchOptions struct {
+	StartPage      int                                            // skip pages 1..N-1
+	StopPage       int                                            // stop after page M (0 = no limit)
+	OutputDir      string                                         // base directory for run output
+	SearchQuery    string                                         // Gmail search query (e.g., "has:unsubscribe")
+	OnPageComplete func(page int, headers []RawHeaders) error     // called after each successful page
+}
+
 // MailSource abstracts a mailbox provider for header collection.
 type MailSource interface {
 	// Fetch retrieves raw unsubscribe-related headers for messages matching the
 	// given target senders. An empty targetSenders slice fetches all messages.
-	Fetch(ctx context.Context, targetSenders []string) ([]RawHeaders, error)
+	// Passing nil or an empty FetchOptions preserves backward-compatible behavior.
+	Fetch(ctx context.Context, targetSenders []string, opts *FetchOptions) ([]RawHeaders, error)
 }

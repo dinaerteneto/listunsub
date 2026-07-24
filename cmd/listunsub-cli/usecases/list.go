@@ -30,8 +30,11 @@ func NewListUseCase(mailSource adapters.MailSource, targetSenders []string) *Lis
 }
 
 // Execute fetches headers, parses them, and groups by sender.
-func (u *ListUseCase) Execute(ctx context.Context) ([]SubscriberSummary, error) {
-	rawHeaders, err := u.mailSource.Fetch(ctx, u.targetSenders)
+func (u *ListUseCase) Execute(ctx context.Context, opts *adapters.FetchOptions) ([]SubscriberSummary, error) {
+	if opts == nil {
+		opts = &adapters.FetchOptions{}
+	}
+	rawHeaders, err := u.mailSource.Fetch(ctx, u.targetSenders, opts)
 	if err != nil {
 		return nil, err
 	}

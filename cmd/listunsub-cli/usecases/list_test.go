@@ -14,7 +14,7 @@ type mockMailSource struct {
 	err     error
 }
 
-func (m *mockMailSource) Fetch(ctx context.Context, targetSenders []string) ([]adapters.RawHeaders, error) {
+func (m *mockMailSource) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
 	return m.headers, m.err
 }
 
@@ -40,7 +40,7 @@ func TestListUseCase_Execute_MultipleSenders(t *testing.T) {
 	}
 
 	uc := NewListUseCase(src, nil)
-	summaries, err := uc.Execute(context.Background())
+	summaries, err := uc.Execute(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -73,7 +73,7 @@ func TestListUseCase_Execute_EmptyInbox(t *testing.T) {
 	src := &mockMailSource{headers: []adapters.RawHeaders{}}
 
 	uc := NewListUseCase(src, nil)
-	summaries, err := uc.Execute(context.Background())
+	summaries, err := uc.Execute(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestListUseCase_Execute_NoUnsubscribeHeaders(t *testing.T) {
 	}
 
 	uc := NewListUseCase(src, nil)
-	summaries, err := uc.Execute(context.Background())
+	summaries, err := uc.Execute(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -117,7 +117,7 @@ func TestListUseCase_Execute_MalformedHeaders(t *testing.T) {
 	}
 
 	uc := NewListUseCase(src, nil)
-	summaries, err := uc.Execute(context.Background())
+	summaries, err := uc.Execute(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestListUseCase_Execute_UnknownSender(t *testing.T) {
 	}
 
 	uc := NewListUseCase(src, nil)
-	summaries, err := uc.Execute(context.Background())
+	summaries, err := uc.Execute(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -157,8 +157,67 @@ func TestListUseCase_Execute_FetchError(t *testing.T) {
 	src := &mockMailSource{err: fmt.Errorf("fetch failed")}
 
 	uc := NewListUseCase(src, nil)
-	_, err := uc.Execute(context.Background())
+	_, err := uc.Execute(context.Background(), nil)
 	if err == nil {
 		t.Fatal("expected error when Fetch fails, got nil")
 	}
+}
+
+func TestListUseCase_Execute_NilOptsPassthrough(t *testing.T) {
+	var receivedOpts *adapters.FetchOptions
+	src := &mockMailSourceWithOpts{
+		headers: []adapters.RawHeaders{
+			{
+				Sender:              "Test <test@example.com>",
+				ListUnsubscribe:     "<mailto:unsub@example.com>",
+				ListUnsubscribePost: "",
+			},
+		},
+		captureOpts: func(opts *adapters.FetchOptions) { receivedOpts = opts },
+	}
+
+	uc := NewListUseCase(src, nil)
+	summaries, err := uc.Execute(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(summaries) != 1 {
+		t.Fatalf("expected 1 summary, got %d", len(summaries))
+	}
+	// nil opts should be converted to empty FetchOptions by Execute
+	if receivedOpts == nil {
+		t.Fatal("expected opts to be passed to Fetch, got nil")
+	}
+}
+
+func TestListUseCase_Execute_NonNilOptsPassthrough(t *testing.T) {
+	var receivedOpts *adapters.FetchOptions
+	src := &mockMailSourceWithOpts{
+		headers: []adapters.RawHeaders{},
+		captureOpts: func(opts *adapters.FetchOptions) { receivedOpts = opts },
+	}
+
+	inputOpts := &adapters.FetchOptions{StartPage: 5, StopPage: 10}
+	uc := NewListUseCase(src, nil)
+	_, err := uc.Execute(context.Background(), inputOpts)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if receivedOpts != inputOpts {
+		t.Error("expected same opts pointer to be passed through")
+	}
+}
+
+// mockMailSourceWithOpts captures the FetchOptions passed to Fetch.
+type mockMailSourceWithOpts struct {
+	headers     []adapters.RawHeaders
+	err         error
+	captureOpts func(*adapters.FetchOptions)
+}
+
+func (m *mockMailSourceWithOpts) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
+	if m.captureOpts != nil {
+		m.captureOpts(opts)
+	}
+	return m.headers, m.err
 }

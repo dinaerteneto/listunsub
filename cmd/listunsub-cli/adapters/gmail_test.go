@@ -14,7 +14,7 @@ func TestGmailAdapter_Fetch_NoToken(t *testing.T) {
 	store := &mockStore{tokens: make(map[string]string)}
 	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
-	_, err := adapter.Fetch(context.Background(), nil)
+	_, err := adapter.Fetch(context.Background(), nil, nil)
 	if err == nil {
 		t.Fatal("expected error when no token stored, got nil")
 	}
@@ -32,7 +32,7 @@ func TestGmailAdapter_Fetch_MissingEnvVars(t *testing.T) {
 	// Ensure env vars are not set
 	EnvLookup = func(key string) (string, bool) { return "", false }
 
-	_, err := adapter.Fetch(context.Background(), nil)
+	_, err := adapter.Fetch(context.Background(), nil, nil)
 	if err == nil {
 		t.Fatal("expected error when env vars missing, got nil")
 	}
@@ -60,7 +60,7 @@ func TestGmailAdapter_Fetch_WithMockedAPI(t *testing.T) {
 
 	// The actual API call will fail since we don't have a real token,
 	// but we verify the flow reaches the API layer without panicking.
-	_, err := adapter.Fetch(context.Background(), nil)
+	_, err := adapter.Fetch(context.Background(), nil, nil)
 	// We expect an API error, not a setup error
 	if err == nil {
 		t.Fatal("expected error from fake token, got nil")
@@ -229,7 +229,7 @@ func TestGmailAdapter_Fetch_APIError(t *testing.T) {
 
 	// We can't easily mock the full HTTP transport through the oauth2 + google api stack,
 	// but we verify the adapter reaches the API call layer without panicking.
-	_, err := adapter.Fetch(context.Background(), nil)
+	_, err := adapter.Fetch(context.Background(), nil, nil)
 	// Should fail at the API level (invalid token), not at config level
 	if err == nil {
 		t.Fatal("expected API error with fake token, got nil")
@@ -256,7 +256,7 @@ func TestGmailAdapter_Fetch_EmptyTargetSenders(t *testing.T) {
 	}
 
 	// Empty targetSenders should fetch all — still fails at API layer with fake token
-	_, err := adapter.Fetch(context.Background(), []string{})
+	_, err := adapter.Fetch(context.Background(), []string{}, nil)
 	if err == nil {
 		t.Fatal("expected API error, got nil")
 	}
@@ -279,7 +279,7 @@ func TestGmailAdapter_Fetch_WithTargetSenders(t *testing.T) {
 	}
 
 	// With target senders — still fails at API layer
-	_, err := adapter.Fetch(context.Background(), []string{"newsletter@example.com"})
+	_, err := adapter.Fetch(context.Background(), []string{"newsletter@example.com"}, nil)
 	if err == nil {
 		t.Fatal("expected API error, got nil")
 	}
@@ -302,7 +302,7 @@ func TestGmailAdapter_Fetch_InvalidToken(t *testing.T) {
 	}
 
 	// Invalid JSON token should still be accepted as raw access token
-	_, err := adapter.Fetch(context.Background(), nil)
+	_, err := adapter.Fetch(context.Background(), nil, nil)
 	// Should reach API layer (invalid token error from Google), not config error
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -328,6 +328,34 @@ func TestGetEnv(t *testing.T) {
 	got = getEnv("MISSING_KEY", "default")
 	if got != "default" {
 		t.Errorf("getEnv(MISSING_KEY) = %q, want %q", got, "default")
+	}
+}
+
+func TestFetchOptions_ZeroValue(t *testing.T) {
+	// Zero-value FetchOptions should be usable and equivalent to nil behavior
+	opts := &FetchOptions{}
+	if opts.StartPage != 0 {
+		t.Errorf("StartPage = %d, want 0", opts.StartPage)
+	}
+	if opts.StopPage != 0 {
+		t.Errorf("StopPage = %d, want 0", opts.StopPage)
+	}
+	if opts.OutputDir != "" {
+		t.Errorf("OutputDir = %q, want empty", opts.OutputDir)
+	}
+	if opts.SearchQuery != "" {
+		t.Errorf("SearchQuery = %q, want empty", opts.SearchQuery)
+	}
+	if opts.OnPageComplete != nil {
+		t.Error("OnPageComplete should be nil for zero value")
+	}
+}
+
+func TestFetchOptions_NilSafe(t *testing.T) {
+	// nil FetchOptions should not cause panics when checked
+	var opts *FetchOptions
+	if opts != nil {
+		t.Error("nil opts should be nil")
 	}
 }
 
