@@ -116,9 +116,44 @@ Flags opcionais:
 - `--show-links` — mostra URLs/mailto de unsubscribe
 - `-v`, `--verbose` — mostra progresso do scan (página e mensagens processadas), útil em inbox grande
 - `-o`, `--output` — salva o resultado em JSON no caminho informado (sender, contagem, one-click, mailto/http)
+- `-d`, `--output-dir` — diretório de saída para salvamento incremental (default `./output/`)
+- `-q`, `--query` — consulta de busca do Gmail (default `has:unsubscribe`)
+- `--start-page N` — começa a varredura da página N (1-based)
+- `--stop-page M` — para após a página M
+- `--scan-all` — ignora filtro de busca, varre todas as mensagens
 
 ```bash
+# Scan incremental com progresso e salvamento em JSON
 listunsub-cli list -v -o unsubscribes.json
+
+# Scan com filtro customizado
+listunsub-cli list -q "from:(newsletter OR noreply)" -v
+
+# Scan de um intervalo específico de páginas
+listunsub-cli list --start-page 10 --stop-page 20 -v
+```
+
+#### Salvamento Incremental
+
+Quando você usa `-v` (verbose), o `list` salva automaticamente os resultados em diretórios timestampados:
+
+```
+output/
+└── run-20260723-143022/
+    ├── manifest.json       # metadados da execução
+    ├── page-001.json       # senders da página 1
+    ├── page-002.json       # senders da página 2
+    └── ...
+```
+
+Se o processo for interrompido, o progresso já está salvo. Para retomar:
+
+```bash
+# Auto-resume: continua de onde parou (últimas 24h)
+listunsub-cli list -v
+
+# Ou retome manualmente de uma página específica
+listunsub-cli list --start-page 51 -v
 ```
 
 ### 3. Gerenciar contas
@@ -147,7 +182,33 @@ listunsub-cli unsubscribe news@substack.com --method=mailto
 
 O comando busca os headers do remetente, detecta o método de unsubscribe (HTTP one-click ou mailto), e pergunta confirmação antes de executar. Dry-run é o padrão pra evitar acidentes.
 
-## Adicionando um Novo Adapter
+#### Batch Unsubscribe
+
+Para descadastrar múltiplos remetentes de uma vez, use os JSONs gerados pelo `list`:
+
+```bash
+# Dry-run batch: mostra o que faria (sem executar)
+listunsub-cli unsubscribe --from-latest-run
+
+# Executar batch com confirmação individual
+listunsub-cli unsubscribe --from-latest-run --execute
+
+# Executar batch sem confirmação (modo silencioso)
+listunsub-cli unsubscribe --from-latest-run --execute --yes
+
+# De um arquivo JSON específico
+listunsub-cli unsubscribe --from-json output/run-*/page-001.json --execute --yes
+```
+
+O batch mode:
+- Lê senders diretamente dos JSONs (sem re-chamar a API do Gmail)
+- Rate limiting: max 5 requests concorrentes + delay de 200ms
+- Backoff exponencial em caso de rate limit (429)
+- Verifica resposta HTTP (status + keywords no body)
+- Output com progresso: `[1/42] sender ✓ http (200)`
+- Resumo final: `Done: 38 succeeded, 3 failed, 1 skipped`
+
+### 5. Adicionando um Novo Adapter
 
 O CLI usa o padrão **Adapter** com uma interface `MailSource` que abstrai o provedor de e-mail. Adicionar suporte a um novo provedor (Outlook, Yahoo, IMAP genérico) requer apenas:
 
@@ -169,19 +230,22 @@ import (
 // OutlookAdapter implements MailSource for Outlook/Hotmail via IMAP.
 type OutlookAdapter struct {
     email string
+    store keychain.Store
     // ... campos de conexão IMAP
 }
 
 // NewOutlookAdapter cria um novo adapter Outlook.
 func NewOutlookAdapter(email string, store keychain.Store) *OutlookAdapter {
-    return &OutlookAdapter{email: email}
+    return &OutlookAdapter{email: email, store: store}
 }
 
 // Fetch implementa MailSource.
-func (o *OutlookAdapter) Fetch(ctx context.Context, targetSenders []string) ([]RawHeaders, error) {
+func (o *OutlookAdapter) Fetch(ctx context.Context, targetSenders []string, opts *FetchOptions) ([]RawHeaders, error) {
     // 1. Conectar via IMAP usando credenciais do keychain
     // 2. Buscar mensagens com headers List-Unsubscribe
-    // 3. Retornar []RawHeaders
+    // 3. Respeitar opts.StartPage, opts.StopPage, opts.SearchQuery
+    // 4. Chamar opts.OnPageComplete se fornecido
+    // 5. Retornar []RawHeaders
     return nil, fmt.Errorf("not yet implemented")
 }
 ```
@@ -230,6 +294,10 @@ listunsub/
 │   ├── mailchimp/
 │   └── sendgrid/
 ├── examples/basic/main.go          # exemplo de uso da lib
+├── output/                         # salvamento incremental (gerado pelo list)
+│   └── run-YYYYMMDD-HHMMSS/
+│       ├── manifest.json
+│       └── page-NNN.json
 ├── cmd/listunsub-cli/              # módulo do CLI (go.mod isolado)
 │   ├── main.go                     # bootstrap cobra
 │   ├── commands/                   # setup, list, config, unsubscribe
@@ -244,6 +312,8 @@ listunsub/
 
 - **Só Gmail** — provedores IMAP (Outlook, Hotmail, Yahoo) ficam pra Fase 2.
 - **Detecção + execução** — o CLI detecta capacidade de unsubscribe E executa o descadastro (HTTP one-click RFC 8058 ou mailto).
+- **Salvamento incremental** — resultados salvos página a página, com auto-resume.
+- **Batch unsubscribe** — descadastra múltiplos remetentes de uma vez a partir dos JSONs.
 - **Público técnico** — assume conforto com ferramenta de linha de comando.
 
 ## Futuro SaaS

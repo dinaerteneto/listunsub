@@ -1,3 +1,70 @@
+# Release Notes — v0.6.0
+
+## listunsub-cli — Batch unsubscribe + rate limiting
+
+### Batch Unsubscribe
+- **listunsub-cli unsubscribe --from-json \<file\>** — lê senders de um arquivo JSON gerado pelo `list`
+- **listunsub-cli unsubscribe --from-latest-run** — lê todos os senders do último scan
+- **listunsub-cli unsubscribe --from-latest-run --execute --yes** — executa tudo sem confirmação
+- **Sem re-fetch do Gmail API** — usa dados já salvos nos JSONs, evitando estourar quota
+- Mensagens de erro amigáveis quando JSONs não existem (sugere rodar `list` primeiro)
+
+### Rate Limiting
+- **Semáforo** — max 5 goroutines concorrentes para HTTP POST
+- **Delay** — 200ms entre cada unsubscribe (evita estourar quota do serviço destino)
+- **Backoff exponencial** — 429 → espera 2s, 4s, 8s (max 3 retries)
+
+### Verificação de Resposta
+- **Status code** — 2xx = sucesso, 4xx/5xx = falha
+- **Body keywords** — detecta "error", "invalid", "not found" no corpo da resposta
+- **Output em batch** — progresso `[N/total] sender ✓/✗` + resumo final
+
+### Testes
+- **147 testes** passando em 7 pacotes
+- Novos testes para `truncateSender`, `determineMethod`, flags batch
+
+---
+
+# Release Notes — v0.5.0
+
+## listunsub-cli — Varredura incremental + paginação + auto-resume
+
+### Salvamento Incremental
+- **Diretório por execução** — `output/run-YYYYMMDD-HHMMSS/` com `page-001.json`, `page-002.json`, etc.
+- **Manifest atômico** — `manifest.json` com metadados (hora início, última página, total senders, pageToken)
+- **Deduplicação** — cada page-NNN.json contém apenas senders novos descobertos naquela página
+- **Zero perda de dados** — se o processo morrer, progresso já está salvo
+
+### Paginação Explícita
+- **listunsub-cli list --start-page N --stop-page M** — controla onde começar e parar
+- **Validação** — erro claro se `stop-page < start-page`
+
+### Auto-Resume
+- **Detecção automática** — sem flags, encontra último run directory e continua de onde parou
+- **Janela de 24h** — só retoma execuções recentes (evita tokens expirados)
+- **Fallback** — se token expirou, volta para page-number skipping com aviso
+
+### Performance
+- **Fetch concorrente** — goroutines com WaitGroup (HTTP/2 multiplexa automaticamente)
+- **Search query** — `--query "has:unsubscribe"` para pré-filtrar mensagens
+- **--scan-all** — bypass do filtro para varredura completa
+
+### Novas Flags
+- `--start-page`, `--stop-page` — controle de paginação
+- `--output-dir` / `-d` — diretório de saída (default `./output/`)
+- `--query` / `-q` — consulta de busca (default `has:unsubscribe`)
+- `--scan-all` — ignora filtro, varre tudo
+
+### Breaking Change
+- **Escopo OAuth** — mudou de `GmailMetadataScope` para `GmailReadonlyScope` (necessário para busca com `q`)
+- Usuários existentes precisam re-autorizar: `listunsub-cli setup --email <email>`
+
+### Testes
+- **138 testes** passando em 7 pacotes
+- Novos testes para `FetchOptions`, `findLatestRun`, `maybeResume`, flags CLI
+
+---
+
 # Release Notes — v0.4.0
 
 ## listunsub-cli — UseCase pattern + comando unsubscribe
