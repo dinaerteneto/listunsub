@@ -7,6 +7,7 @@ type RawHeaders struct {
 	Sender              string // e.g. "Substack <news@substack.com>"
 	ListUnsubscribe     string // raw List-Unsubscribe header value
 	ListUnsubscribePost string // raw List-Unsubscribe-Post header value
+	MessageID           string // Gmail message ID (msg.Id)
 }
 
 // FetchOptions carries pagination, search, and incremental saving parameters.

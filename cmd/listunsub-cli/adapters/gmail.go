@@ -290,6 +290,7 @@ func extractHeadersFromMessage(msg *gmail.Message) RawHeaders {
 	if msg.Payload == nil {
 		return headers
 	}
+	headers.MessageID = msg.Id
 	for _, h := range msg.Payload.Headers {
 		switch h.Name {
 		case "From":

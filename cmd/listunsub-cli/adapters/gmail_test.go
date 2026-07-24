@@ -8,6 +8,7 @@ import (
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/keychain"
 
 	"golang.org/x/oauth2"
+	"google.golang.org/api/gmail/v1"
 )
 
 func TestGmailAdapter_Fetch_NoToken(t *testing.T) {
@@ -395,5 +396,36 @@ func TestMockStore(t *testing.T) {
 	err = store.Remove("nonexistent@gmail.com")
 	if err == nil {
 		t.Fatal("expected error removing non-existent, got nil")
+	}
+}
+
+func TestExtractHeadersFromMessage_CapturesMessageID(t *testing.T) {
+	msg := &gmail.Message{
+		Id: "18abc123def456",
+		Payload: &gmail.MessagePart{
+			Headers: []*gmail.MessagePartHeader{
+				{Name: "From", Value: "Substack <news@substack.com>"},
+				{Name: "List-Unsubscribe", Value: "<mailto:unsub@substack.com>"},
+			},
+		},
+	}
+
+	headers := extractHeadersFromMessage(msg)
+
+	if headers.MessageID != "18abc123def456" {
+		t.Errorf("MessageID = %q, want %q", headers.MessageID, "18abc123def456")
+	}
+	if headers.Sender != "Substack <news@substack.com>" {
+		t.Errorf("Sender = %q, want %q", headers.Sender, "Substack <news@substack.com>")
+	}
+}
+
+func TestExtractHeadersFromMessage_NilPayload_NoMessageID(t *testing.T) {
+	msg := &gmail.Message{Id: "18abc123def456", Payload: nil}
+
+	headers := extractHeadersFromMessage(msg)
+
+	if headers != (RawHeaders{}) {
+		t.Errorf("expected zero-value RawHeaders for nil payload, got %+v", headers)
 	}
 }
