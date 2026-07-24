@@ -1,3 +1,37 @@
+# Release Notes — v0.4.0
+
+## listunsub-cli — UseCase pattern + comando unsubscribe
+
+### Arquitetura
+- **UseCase pattern** introduzido em `cmd/listunsub-cli/usecases/`
+  - `ListUseCase` — orquestra fetch, parse, grouping por sender
+  - `SetupUseCase` — orquestra OAuth, teste conexão, keychain, config
+  - `UnsubscribeUseCase` — orquestra fetch, parse, confirmação, execução HTTP/mailto
+- **Prompter interface** — padrão para confirmações interativas (y/n)
+- Comandos `setup`, `list`, `unsubscribe` refatorados para usar UseCases
+- `config` permanece como está (simples o suficiente)
+
+### Novo Comando: `unsubscribe`
+- **listunsub-cli unsubscribe \<sender\>** — descadastra de um remetente específico
+- **Dry-run por padrão** — mostra o que seria enviado sem executar
+- **--execute** — executa o unsubscribe real (HTTP POST one-click RFC 8058 ou mailto)
+- **--method** — força método específico (`auto`, `http`, `mailto`)
+- Confirmação interativa "y/n" antes de executar
+- HTTP POST inclui header `List-Unsubscribe: One-Click` conforme RFC 8058
+- Fallback automático pra mailto se HTTP falhar
+
+### OAuth
+- **gmail.send scope** adicionado ao setup — permite envio de e-mails via Gmail API
+- Usuários existentes precisam re-autorizar pra ganhar permissão de envio
+
+### Testes
+- **129 testes** passando em 7 pacotes
+- **88.5% cobertura** no pacote usecases
+- httptest server valida comportamento HTTP POST
+- Mocks para MailSource, Prompter, HTTP Client
+
+---
+
 # Release Notes — v0.3.0
 
 ## listunsub-cli — Progresso de scan + export JSON

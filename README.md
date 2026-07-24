@@ -131,6 +131,22 @@ listunsub-cli config list
 listunsub-cli config remove user@gmail.com
 ```
 
+### 4. Descadastrar de um remetente
+
+```bash
+# Dry-run (padrão): mostra o que seria enviado
+listunsub-cli unsubscribe news@substack.com
+
+# Executar o unsubscribe real
+listunsub-cli unsubscribe news@substack.com --execute
+
+# Forçar método específico
+listunsub-cli unsubscribe news@substack.com --method=http
+listunsub-cli unsubscribe news@substack.com --method=mailto
+```
+
+O comando busca os headers do remetente, detecta o método de unsubscribe (HTTP one-click ou mailto), e pergunta confirmação antes de executar. Dry-run é o padrão pra evitar acidentes.
+
 ## Adicionando um Novo Adapter
 
 O CLI usa o padrão **Adapter** com uma interface `MailSource` que abstrai o provedor de e-mail. Adicionar suporte a um novo provedor (Outlook, Yahoo, IMAP genérico) requer apenas:
@@ -216,7 +232,8 @@ listunsub/
 ├── examples/basic/main.go          # exemplo de uso da lib
 ├── cmd/listunsub-cli/              # módulo do CLI (go.mod isolado)
 │   ├── main.go                     # bootstrap cobra
-│   ├── commands/                   # setup, list, config
+│   ├── commands/                   # setup, list, config, unsubscribe
+│   ├── usecases/                   # ListUseCase, SetupUseCase, UnsubscribeUseCase
 │   ├── adapters/                   # MailSource, factory, GmailAdapter
 │   ├── config/                     # config YAML
 │   ├── keychain/                   # wrapper go-keyring
@@ -226,7 +243,7 @@ listunsub/
 ## Escopo do MVP
 
 - **Só Gmail** — provedores IMAP (Outlook, Hotmail, Yahoo) ficam pra Fase 2.
-- **Só detecção** — o CLI lista capacidade de unsubscribe, não executa o clique/envio.
+- **Detecção + execução** — o CLI detecta capacidade de unsubscribe E executa o descadastro (HTTP one-click RFC 8058 ou mailto).
 - **Público técnico** — assume conforto com ferramenta de linha de comando.
 
 ## Futuro SaaS
