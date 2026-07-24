@@ -5,17 +5,30 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/adapters"
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/config"
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/keychain"
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/usecases"
 
+	listunsub "github.com/dinaerteneto/listunsub"
+
 	"github.com/spf13/cobra"
 )
+
+// RunManifest tracks metadata for an incremental scan execution.
+type RunManifest struct {
+	StartedAt     string `json:"startedAt"`
+	LastPage      int    `json:"lastPage"`
+	TotalPages    int    `json:"totalPages"`
+	TotalSenders  int    `json:"totalSenders"`
+	LastPageToken string `json:"lastPageToken,omitempty"`
+}
 
 // NewListCmd returns the cobra command for listing senders.
 func NewListCmd() *cobra.Command {
@@ -44,6 +57,7 @@ If --email is not specified, uses the first configured account.`,
 	return cmd
 }
 
+// runList executes the list command with optional incremental saving.
 func runList(ctx context.Context, email string, showLinks bool, verbose bool, outputPath string) error {
 	cfg, err := config.Load()
 	if err != nil {
@@ -77,8 +91,68 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 
 	fmt.Fprintf(os.Stderr, "Scanning inbox for %s...\n", email)
 
+	// Set up incremental save state
+	var runDir string
+	var manifest RunManifest
+	var seenSenders = make(map[string]bool)
+	var allSummaries []usecases.SubscriberSummary
+	var totalMessages int
+
+	onPageComplete := func(page int, headers []adapters.RawHeaders) error {
+		// Create run directory on first page
+		if runDir == "" {
+			timestamp := time.Now().Format("20060102-150405")
+			runDir = filepath.Join("output", "run-"+timestamp)
+			if err := os.MkdirAll(runDir, 0755); err != nil {
+				return fmt.Errorf("failed to create run directory %q: %w", runDir, err)
+			}
+			manifest.StartedAt = time.Now().Format(time.RFC3339)
+		}
+
+		// Aggregate page headers into summaries
+		pageSummaries := groupBySender(headers, seenSenders)
+		if len(pageSummaries) == 0 {
+			// Still update manifest for empty pages
+			manifest.LastPage = page
+			return writeManifest(runDir, manifest)
+		}
+
+		// Sort by message count descending
+		sort.Slice(pageSummaries, func(i, j int) bool {
+			return pageSummaries[i].MessageCount > pageSummaries[j].MessageCount
+		})
+
+		// Write page file
+		pageFile := filepath.Join(runDir, fmt.Sprintf("page-%03d.json", page))
+		if err := writeJSON(pageFile, pageSummaries); err != nil {
+			return fmt.Errorf("failed to write page file %q: %w", pageFile, err)
+		}
+
+		// Accumulate all summaries
+		allSummaries = append(allSummaries, pageSummaries...)
+		totalMessages += len(headers)
+
+		// Update and write manifest
+		manifest.LastPage = page
+		manifest.TotalPages = page
+		manifest.TotalSenders = len(seenSenders)
+		if err := writeManifest(runDir, manifest); err != nil {
+			return fmt.Errorf("failed to write manifest: %w", err)
+		}
+
+		if verbose {
+			fmt.Fprintf(os.Stderr, "  → %s (%d new senders)\n", pageFile, len(pageSummaries))
+		}
+
+		return nil
+	}
+
+	opts := &adapters.FetchOptions{
+		OnPageComplete: onPageComplete,
+	}
+
 	uc := usecases.NewListUseCase(src, cfg.TargetSenders)
-	summaries, err := uc.Execute(ctx, nil)
+	summaries, err := uc.Execute(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("list: failed to process inbox: %w", err)
 	}
@@ -101,6 +175,10 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 		fmt.Fprintf(os.Stderr, "Saved %d senders to %s\n", len(summaries), outputPath)
 	}
 
+	if runDir != "" && verbose {
+		fmt.Fprintf(os.Stderr, "Run directory: %s (%d senders, %d messages)\n", runDir, manifest.TotalSenders, totalMessages)
+	}
+
 	return nil
 }
 
@@ -111,6 +189,86 @@ func writeJSON(path string, summaries []usecases.SubscriberSummary) error {
 		return err
 	}
 	return os.WriteFile(path, data, 0o644)
+}
+
+// writeManifest writes the manifest atomically (temp file + rename).
+func writeManifest(runDir string, manifest RunManifest) error {
+	data, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return err
+	}
+
+	tmpPath := filepath.Join(runDir, "manifest.json.tmp")
+	if err := os.WriteFile(tmpPath, data, 0o644); err != nil {
+		return err
+	}
+
+	return os.Rename(tmpPath, filepath.Join(runDir, "manifest.json"))
+}
+
+// groupBySender aggregates raw headers into SubscriberSummary per sender,
+// tracking seen senders for deduplication across pages.
+func groupBySender(headers []adapters.RawHeaders, seenSenders map[string]bool) []usecases.SubscriberSummary {
+	m := make(map[string]*usecases.SubscriberSummary)
+
+	for _, h := range headers {
+		if h.ListUnsubscribe == "" {
+			continue
+		}
+
+		result, err := listunsub.Parse(h.ListUnsubscribe, h.ListUnsubscribePost)
+		if err != nil {
+			continue
+		}
+
+		sender := normalizeSender(h.Sender)
+		if sender == "" {
+			sender = "(unknown sender)"
+		}
+
+		// Only count senders we haven't seen before
+		if seenSenders[sender] {
+			continue
+		}
+		seenSenders[sender] = true
+
+		if _, ok := m[sender]; !ok {
+			m[sender] = &usecases.SubscriberSummary{Sender: sender}
+		}
+
+		m[sender].MessageCount++
+		if result.SupportsOneClick {
+			m[sender].SupportsOneClick = true
+		}
+		if m[sender].MailtoURI == "" {
+			m[sender].MailtoURI = result.MailtoURI
+		}
+		if m[sender].HTTPURL == "" {
+			m[sender].HTTPURL = result.HTTPURL
+		}
+	}
+
+	summaries := make([]usecases.SubscriberSummary, 0, len(m))
+	for _, s := range m {
+		summaries = append(summaries, *s)
+	}
+
+	return summaries
+}
+
+// normalizeSender extracts a clean sender name from the raw "From" header.
+func normalizeSender(raw string) string {
+	if raw == "" {
+		return ""
+	}
+
+	if start := strings.Index(raw, "<"); start >= 0 {
+		if end := strings.Index(raw, ">"); end > start {
+			return strings.TrimSpace(raw[start+1 : end])
+		}
+	}
+
+	return strings.TrimSpace(raw)
 }
 
 // printTable outputs the summaries as a formatted table.
