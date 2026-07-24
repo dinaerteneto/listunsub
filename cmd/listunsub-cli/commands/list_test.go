@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -46,10 +47,10 @@ func TestWriteJSON_RoundTrip(t *testing.T) {
 	if len(got) != len(summaries) {
 		t.Fatalf("expected %d summaries, got %d", len(summaries), len(got))
 	}
-	if got[0] != summaries[0] {
+	if !reflect.DeepEqual(got[0], summaries[0]) {
 		t.Errorf("summary[0] = %+v, want %+v", got[0], summaries[0])
 	}
-	if got[1] != summaries[1] {
+	if !reflect.DeepEqual(got[1], summaries[1]) {
 		t.Errorf("summary[1] = %+v, want %+v", got[1], summaries[1])
 	}
 
