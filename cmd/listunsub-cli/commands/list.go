@@ -80,6 +80,13 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 		return fmt.Errorf("list: --stop-page (%d) must be >= --start-page (%d)", stopPage, startPage)
 	}
 
+	// Auto-resume: check for latest run directory when no explicit flags
+	resumeManifest := maybeResume(outputDir, startPage, stopPage, verbose)
+	if resumeManifest != nil {
+		startPage = resumeManifest.LastPage + 1
+		fmt.Fprintf(os.Stderr, "Resuming from page %d (last run: %s)\n", startPage, resumeManifest.StartedAt)
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("list: failed to load config: %w", err)
@@ -300,6 +307,83 @@ func normalizeSender(raw string) string {
 	}
 
 	return strings.TrimSpace(raw)
+}
+
+// maybeResume checks for the latest run directory and returns its manifest if
+// auto-resume is appropriate (no explicit flags, run within 24 hours).
+// Returns nil if auto-resume should not be performed.
+func maybeResume(outputDir string, startPage int, stopPage int, verbose bool) *RunManifest {
+	// Don't auto-resume if explicit flags are set
+	if startPage > 0 || stopPage > 0 {
+		return nil
+	}
+
+	manifest, err := findLatestRun(outputDir)
+	if err != nil {
+		if verbose {
+			fmt.Fprintf(os.Stderr, "  no previous run found: %v\n", err)
+		}
+		return nil
+	}
+
+	// Check staleness (24 hours)
+	startedAt, err := time.Parse(time.RFC3339, manifest.StartedAt)
+	if err != nil {
+		if verbose {
+			fmt.Fprintf(os.Stderr, "  warning: could not parse manifest startedAt: %v\n", err)
+		}
+		return nil
+	}
+	if time.Since(startedAt) > 24*time.Hour {
+		if verbose {
+			fmt.Fprintf(os.Stderr, "  previous run is older than 24 hours, not resuming\n")
+		}
+		return nil
+	}
+
+	return manifest
+}
+
+// findLatestRun scans the output directory for the most recent run directory
+// and returns its manifest.
+func findLatestRun(outputDir string) (*RunManifest, error) {
+	entries, err := os.ReadDir(outputDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, fmt.Errorf("output directory does not exist")
+		}
+		return nil, fmt.Errorf("failed to read output directory: %w", err)
+	}
+
+	// Find directories matching run-YYYYMMDD-HHMMSS pattern
+	var runDirs []string
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "run-") {
+			runDirs = append(runDirs, entry.Name())
+		}
+	}
+
+	if len(runDirs) == 0 {
+		return nil, fmt.Errorf("no run directories found")
+	}
+
+	// Sort lexicographically (timestamp format ensures correct order)
+	sort.Strings(runDirs)
+	latestRun := runDirs[len(runDirs)-1]
+
+	// Read manifest
+	manifestPath := filepath.Join(outputDir, latestRun, "manifest.json")
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read manifest %q: %w", manifestPath, err)
+	}
+
+	var manifest RunManifest
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return nil, fmt.Errorf("failed to parse manifest %q: %w", manifestPath, err)
+	}
+
+	return &manifest, nil
 }
 
 // printTable outputs the summaries as a formatted table.
