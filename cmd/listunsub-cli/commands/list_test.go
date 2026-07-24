@@ -2,6 +2,9 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -73,6 +76,20 @@ func TestGroupBySender_HappyPath(t *testing.T) {
 	}
 	if mailchimp.SupportsOneClick {
 		t.Error("Mailchimp SupportsOneClick = true, want false")
+	}
+
+	if substack.MailtoURI != "mailto:unsub@substack.com" {
+		t.Errorf("Substack MailtoURI = %q, want %q", substack.MailtoURI, "mailto:unsub@substack.com")
+	}
+	if substack.HTTPURL != "https://substack.com/unsub" {
+		t.Errorf("Substack HTTPURL = %q, want %q", substack.HTTPURL, "https://substack.com/unsub")
+	}
+
+	if mailchimp.HTTPURL != "https://mailchimp.com/unsub?id=123" {
+		t.Errorf("Mailchimp HTTPURL = %q, want %q", mailchimp.HTTPURL, "https://mailchimp.com/unsub?id=123")
+	}
+	if mailchimp.MailtoURI != "" {
+		t.Errorf("Mailchimp MailtoURI = %q, want empty", mailchimp.MailtoURI)
 	}
 }
 
@@ -172,6 +189,62 @@ func TestPrintTable(t *testing.T) {
 	printTable([]SubscriberSummary{}, false, headers)
 }
 
+func TestWriteJSON_RoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "out.json")
+
+	summaries := []SubscriberSummary{
+		{
+			Sender:           "news@substack.com",
+			MessageCount:     3,
+			SupportsOneClick: true,
+			MailtoURI:        "mailto:unsub@substack.com",
+			HTTPURL:          "https://substack.com/unsub",
+		},
+		{
+			Sender:       "alerts@mailchimp.com",
+			MessageCount: 1,
+			HTTPURL:      "https://mailchimp.com/unsub?id=123",
+		},
+	}
+
+	if err := writeJSON(path, summaries); err != nil {
+		t.Fatalf("writeJSON returned error: %v", err)
+	}
+
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("failed to read written file: %v", err)
+	}
+
+	var got []SubscriberSummary
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("failed to unmarshal written JSON: %v", err)
+	}
+
+	if len(got) != len(summaries) {
+		t.Fatalf("expected %d summaries, got %d", len(summaries), len(got))
+	}
+	if got[0] != summaries[0] {
+		t.Errorf("summary[0] = %+v, want %+v", got[0], summaries[0])
+	}
+	if got[1] != summaries[1] {
+		t.Errorf("summary[1] = %+v, want %+v", got[1], summaries[1])
+	}
+
+	// omitempty: mailchimp has no MailtoURI, so the key should be absent.
+	if strings.Contains(string(data), `"mailto_uri":""`) {
+		t.Error("expected mailto_uri to be omitted when empty, but found empty value in output")
+	}
+}
+
+func TestWriteJSON_InvalidPath(t *testing.T) {
+	err := writeJSON("/nonexistent-dir/out.json", []SubscriberSummary{})
+	if err == nil {
+		t.Fatal("expected error writing to nonexistent directory, got nil")
+	}
+}
+
 func TestListCmd_NoAccounts(t *testing.T) {
 	// This test would require mocking config.Load, which is harder
 	// The integration test covers the happy path
@@ -184,5 +257,11 @@ func TestListCmd_Help(t *testing.T) {
 	}
 	if cmd.Short == "" {
 		t.Error("Short description is empty")
+	}
+	if cmd.Flags().Lookup("output") == nil {
+		t.Error("expected --output flag to be registered")
+	}
+	if cmd.Flags().ShorthandLookup("o") == nil {
+		t.Error("expected -o shorthand to be registered")
 	}
 }

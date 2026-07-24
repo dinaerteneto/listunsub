@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -19,15 +20,19 @@ import (
 
 // SubscriberSummary holds aggregated unsubscribe info for a single sender.
 type SubscriberSummary struct {
-	Sender           string
-	MessageCount     int
-	SupportsOneClick bool
+	Sender           string `json:"sender"`
+	MessageCount     int    `json:"message_count"`
+	SupportsOneClick bool   `json:"supports_one_click"`
+	MailtoURI        string `json:"mailto_uri,omitempty"`
+	HTTPURL          string `json:"http_url,omitempty"`
 }
 
 // NewListCmd returns the cobra command for listing senders.
 func NewListCmd() *cobra.Command {
 	var email string
 	var showLinks bool
+	var verbose bool
+	var outputPath string
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -37,17 +42,19 @@ and displays a table of senders with message counts and one-click support.
 
 If --email is not specified, uses the first configured account.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(cmd.Context(), email, showLinks)
+			return runList(cmd.Context(), email, showLinks, verbose, outputPath)
 		},
 	}
 
 	cmd.Flags().StringVarP(&email, "email", "e", "", "Gmail account to scan (default: first configured)")
 	cmd.Flags().BoolVar(&showLinks, "show-links", false, "Show unsubscribe URLs/mailto links")
+	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print scan progress (pages/messages fetched)")
+	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Save results as JSON to the given file path")
 
 	return cmd
 }
 
-func runList(ctx context.Context, email string, showLinks bool) error {
+func runList(ctx context.Context, email string, showLinks bool, verbose bool, outputPath string) error {
 	// Load config
 	cfg, err := config.Load()
 	if err != nil {
@@ -77,7 +84,7 @@ func runList(ctx context.Context, email string, showLinks bool) error {
 
 	// Create adapter
 	store := &keychain.OSKeychain{}
-	src, err := adapters.New(email, store)
+	src, err := adapters.New(email, store, verbose)
 	if err != nil {
 		return fmt.Errorf("list: %w", err)
 	}
@@ -110,7 +117,23 @@ func runList(ctx context.Context, email string, showLinks bool) error {
 	// Print table
 	printTable(summaries, showLinks, rawHeaders)
 
+	if outputPath != "" {
+		if err := writeJSON(outputPath, summaries); err != nil {
+			return fmt.Errorf("list: failed to write output file: %w", err)
+		}
+		fmt.Fprintf(os.Stderr, "Saved %d senders to %s\n", len(summaries), outputPath)
+	}
+
 	return nil
+}
+
+// writeJSON marshals the summaries as indented JSON and writes them to path.
+func writeJSON(path string, summaries []SubscriberSummary) error {
+	data, err := json.MarshalIndent(summaries, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 // groupBySender aggregates raw headers into SubscriberSummary per sender.
@@ -143,6 +166,12 @@ func groupBySender(headers []adapters.RawHeaders) []SubscriberSummary {
 		m[sender].MessageCount++
 		if result.SupportsOneClick {
 			m[sender].SupportsOneClick = true
+		}
+		if m[sender].MailtoURI == "" {
+			m[sender].MailtoURI = result.MailtoURI
+		}
+		if m[sender].HTTPURL == "" {
+			m[sender].HTTPURL = result.HTTPURL
 		}
 
 		linksMap[sender] = append(linksMap[sender], h)

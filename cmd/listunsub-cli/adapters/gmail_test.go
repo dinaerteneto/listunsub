@@ -12,7 +12,7 @@ import (
 
 func TestGmailAdapter_Fetch_NoToken(t *testing.T) {
 	store := &mockStore{tokens: make(map[string]string)}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	_, err := adapter.Fetch(context.Background(), nil)
 	if err == nil {
@@ -27,7 +27,7 @@ func TestGmailAdapter_Fetch_MissingEnvVars(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `{"access_token":"fake-token"}`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	// Ensure env vars are not set
 	EnvLookup = func(key string) (string, bool) { return "", false }
@@ -45,7 +45,7 @@ func TestGmailAdapter_Fetch_WithMockedAPI(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `{"access_token":"fake-token"}`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	// Override env lookup to provide fake credentials
 	EnvLookup = func(key string) (string, bool) {
@@ -209,7 +209,7 @@ func TestGmailAdapter_Fetch_APIError(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `{"access_token":"fake-token"}`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	EnvLookup = func(key string) (string, bool) {
 		switch key {
@@ -237,7 +237,7 @@ func TestGmailAdapter_Fetch_EmptyTargetSenders(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `{"access_token":"fake-token"}`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	EnvLookup = func(key string) (string, bool) {
 		switch key {
@@ -260,7 +260,7 @@ func TestGmailAdapter_Fetch_WithTargetSenders(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `{"access_token":"fake-token"}`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	EnvLookup = func(key string) (string, bool) {
 		switch key {
@@ -283,7 +283,7 @@ func TestGmailAdapter_Fetch_InvalidToken(t *testing.T) {
 	store := &mockStore{tokens: map[string]string{
 		"test@gmail.com": `not-valid-json`,
 	}}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	EnvLookup = func(key string) (string, bool) {
 		switch key {

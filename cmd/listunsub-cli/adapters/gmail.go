@@ -26,13 +26,14 @@ const (
 
 // GmailAdapter implements MailSource using the Gmail REST API with OAuth2.
 type GmailAdapter struct {
-	email string
-	store keychain.Store
+	email   string
+	store   keychain.Store
+	verbose bool
 }
 
 // NewGmailAdapter creates a new GmailAdapter with the given email and keychain store.
-func NewGmailAdapter(email string, store keychain.Store) *GmailAdapter {
-	return &GmailAdapter{email: email, store: store}
+func NewGmailAdapter(email string, store keychain.Store, verbose bool) *GmailAdapter {
+	return &GmailAdapter{email: email, store: store, verbose: verbose}
 }
 
 // Ensure GmailAdapter implements MailSource at compile time.
@@ -48,8 +49,10 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string) ([]Raw
 
 	var allHeaders []RawHeaders
 	var pageToken string
+	var pageNum, msgsSeen int
 
 	for {
+		pageNum++
 		call := svc.Users.Messages.List("me").
 			MaxResults(gmailMaxResults).
 			Fields("messages(id)", "nextPageToken")
@@ -63,7 +66,16 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string) ([]Raw
 			return nil, fmt.Errorf("adapters: Gmail API list failed: %w", err)
 		}
 
+		if g.verbose {
+			fmt.Fprintf(os.Stderr, "  page %d: %d messages\n", pageNum, len(resp.Messages))
+		}
+
 		for _, msg := range resp.Messages {
+			msgsSeen++
+			if g.verbose && msgsSeen%25 == 0 {
+				fmt.Fprintf(os.Stderr, "  ...%d messages processed, %d matched so far\n", msgsSeen, len(allHeaders))
+			}
+
 			headers, err := g.fetchMessageHeaders(ctx, svc, msg.Id)
 			if err != nil {
 				// Log and skip individual message failures — don't abort the whole scan
@@ -81,6 +93,10 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string) ([]Raw
 		if pageToken == "" {
 			break
 		}
+	}
+
+	if g.verbose {
+		fmt.Fprintf(os.Stderr, "  done: %d messages processed, %d matched\n", msgsSeen, len(allHeaders))
 	}
 
 	return allHeaders, nil

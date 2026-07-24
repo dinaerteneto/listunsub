@@ -104,7 +104,7 @@ func TestNew(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			src, err := New(tt.email, store)
+			src, err := New(tt.email, store, false)
 
 			if tt.wantErrSub != "" {
 				if err == nil {
@@ -134,7 +134,7 @@ func TestNew(t *testing.T) {
 
 func TestGmailAdapterImplementsInterface(t *testing.T) {
 	store := &mockStore{tokens: make(map[string]string)}
-	adapter := NewGmailAdapter("test@gmail.com", store)
+	adapter := NewGmailAdapter("test@gmail.com", store, false)
 
 	var _ keychain.Store = store
 	var _ MailSource = adapter
