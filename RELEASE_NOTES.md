@@ -1,3 +1,21 @@
+# Release Notes — v0.8.0
+
+## listunsub-cli — Captura de message ID por sender
+
+### Rastreamento de mensagens
+- **message_ids no JSON** — cada sender no output do `list` agora inclui o array `message_ids` com o ID de cada mensagem do Gmail encontrada.
+- **Field mask corrigido** — chamada à API do Gmail passou a solicitar o campo `id`, que antes era omitido e deixava os IDs vazios.
+
+### Correções
+- **clean.go, clean_test.go, usecases/clean.go** — arquivos do comando `clean` (documentado desde v0.7.0) nunca tinham sido versionados; um clone novo do repositório não compilava.
+- **.gitignore** — padrão `listunsub-cli` sem âncora casava também com o diretório `cmd/listunsub-cli`, bloqueando `git add` de qualquer arquivo dentro dele.
+- **Higiene do repositório** — `AGENTS.md`, `.claude/` e `.compozy/` (arquivos internos de tooling) removidos do histórico do git e adicionados ao `.gitignore`; diretório `output/` (dados de scan com endereços reais) também passou a ser ignorado.
+
+### Testes
+- **152 testes** passando em 7 pacotes.
+
+---
+
 # Release Notes — v0.7.1
 
 ## listunsub-cli — Retry logic for API rate limits
