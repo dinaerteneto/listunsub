@@ -81,3 +81,27 @@ func TestListCmd_Help(t *testing.T) {
 		t.Error("expected -o shorthand to be registered")
 	}
 }
+
+func TestListCmd_NewFlags(t *testing.T) {
+	cmd := NewListCmd()
+
+	flags := []struct {
+		name      string
+		shorthand string
+	}{
+		{"start-page", ""},
+		{"stop-page", ""},
+		{"output-dir", "d"},
+		{"query", "q"},
+		{"scan-all", ""},
+	}
+
+	for _, f := range flags {
+		if cmd.Flags().Lookup(f.name) == nil {
+			t.Errorf("expected --%s flag to be registered", f.name)
+		}
+		if f.shorthand != "" && cmd.Flags().ShorthandLookup(f.shorthand) == nil {
+			t.Errorf("expected -%s shorthand to be registered", f.shorthand)
+		}
+	}
+}

@@ -36,6 +36,11 @@ func NewListCmd() *cobra.Command {
 	var showLinks bool
 	var verbose bool
 	var outputPath string
+	var startPage int
+	var stopPage int
+	var outputDir string
+	var query string
+	var scanAll bool
 
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -45,7 +50,7 @@ and displays a table of senders with message counts and one-click support.
 
 If --email is not specified, uses the first configured account.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runList(cmd.Context(), email, showLinks, verbose, outputPath)
+			return runList(cmd.Context(), email, showLinks, verbose, outputPath, startPage, stopPage, outputDir, query, scanAll)
 		},
 	}
 
@@ -53,12 +58,28 @@ If --email is not specified, uses the first configured account.`,
 	cmd.Flags().BoolVar(&showLinks, "show-links", false, "Show unsubscribe URLs/mailto links")
 	cmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Print scan progress (pages/messages fetched)")
 	cmd.Flags().StringVarP(&outputPath, "output", "o", "", "Save results as JSON to the given file path")
+	cmd.Flags().IntVar(&startPage, "start-page", 0, "Begin fetching from this page (1-based)")
+	cmd.Flags().IntVar(&stopPage, "stop-page", 0, "Stop after this page (0 = no limit)")
+	cmd.Flags().StringVarP(&outputDir, "output-dir", "d", "./output/", "Base directory for run output")
+	cmd.Flags().StringVarP(&query, "query", "q", "has:unsubscribe", "Gmail search query")
+	cmd.Flags().BoolVar(&scanAll, "scan-all", false, "Ignore search query, scan all messages")
 
 	return cmd
 }
 
 // runList executes the list command with optional incremental saving.
-func runList(ctx context.Context, email string, showLinks bool, verbose bool, outputPath string) error {
+func runList(ctx context.Context, email string, showLinks bool, verbose bool, outputPath string, startPage int, stopPage int, outputDir string, query string, scanAll bool) error {
+	// Validate page range
+	if startPage < 0 {
+		return fmt.Errorf("list: --start-page must be >= 0")
+	}
+	if stopPage < 0 {
+		return fmt.Errorf("list: --stop-page must be >= 0")
+	}
+	if startPage > 0 && stopPage > 0 && stopPage < startPage {
+		return fmt.Errorf("list: --stop-page (%d) must be >= --start-page (%d)", stopPage, startPage)
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("list: failed to load config: %w", err)
@@ -102,7 +123,7 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 		// Create run directory on first page
 		if runDir == "" {
 			timestamp := time.Now().Format("20060102-150405")
-			runDir = filepath.Join("output", "run-"+timestamp)
+			runDir = filepath.Join(outputDir, "run-"+timestamp)
 			if err := os.MkdirAll(runDir, 0755); err != nil {
 				return fmt.Errorf("failed to create run directory %q: %w", runDir, err)
 			}
@@ -147,7 +168,17 @@ func runList(ctx context.Context, email string, showLinks bool, verbose bool, ou
 		return nil
 	}
 
+	// Apply scan-all override (clears search query)
+	searchQuery := query
+	if scanAll {
+		searchQuery = ""
+	}
+
 	opts := &adapters.FetchOptions{
+		StartPage:      startPage,
+		StopPage:       stopPage,
+		OutputDir:      outputDir,
+		SearchQuery:    searchQuery,
 		OnPageComplete: onPageComplete,
 	}
 
