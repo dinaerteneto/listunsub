@@ -11,11 +11,12 @@ import (
 
 // SubscriberSummary holds aggregated unsubscribe info for a single sender.
 type SubscriberSummary struct {
-	Sender           string `json:"sender"`
-	MessageCount     int    `json:"message_count"`
-	SupportsOneClick bool   `json:"supports_one_click"`
-	MailtoURI        string `json:"mailto_uri,omitempty"`
-	HTTPURL          string `json:"http_url,omitempty"`
+	Sender           string   `json:"sender"`
+	MessageCount     int      `json:"message_count"`
+	MessageIDs       []string `json:"message_ids"`
+	SupportsOneClick bool     `json:"supports_one_click"`
+	MailtoURI        string   `json:"mailto_uri,omitempty"`
+	HTTPURL          string   `json:"http_url,omitempty"`
 }
 
 // ListUseCase orchestrates fetching headers, parsing, and grouping by sender.
@@ -66,6 +67,7 @@ func groupBySender(headers []adapters.RawHeaders) []SubscriberSummary {
 		}
 
 		m[sender].MessageCount++
+		m[sender].MessageIDs = append(m[sender].MessageIDs, h.MessageID)
 		if result.SupportsOneClick {
 			m[sender].SupportsOneClick = true
 		}

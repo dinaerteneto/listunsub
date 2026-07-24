@@ -231,3 +231,43 @@ func (m *mockMailSourceWithOpts) Fetch(ctx context.Context, targetSenders []stri
 func (m *mockMailSourceWithOpts) FetchMessageIDs(ctx context.Context, query string) ([]string, error) {
 	return m.ids, m.err
 }
+
+func TestListUseCase_Execute_AccumulatesMessageIDs(t *testing.T) {
+	src := &mockMailSource{
+		headers: []adapters.RawHeaders{
+			{
+				Sender:          "Substack <news@substack.com>",
+				ListUnsubscribe: "<mailto:unsub@substack.com>",
+				MessageID:       "msg-1",
+			},
+			{
+				Sender:          "Substack <news@substack.com>",
+				ListUnsubscribe: "<mailto:unsub@substack.com>",
+				MessageID:       "msg-2",
+			},
+		},
+	}
+
+	uc := NewListUseCase(src, nil)
+	summaries, err := uc.Execute(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(summaries) != 1 {
+		t.Fatalf("expected 1 sender, got %d", len(summaries))
+	}
+
+	got := summaries[0].MessageIDs
+	want := []string{"msg-1", "msg-2"}
+	if len(got) != len(want) {
+		t.Fatalf("MessageIDs = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("MessageIDs[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+	if summaries[0].MessageCount != 2 {
+		t.Errorf("MessageCount = %d, want 2", summaries[0].MessageCount)
+	}
+}
