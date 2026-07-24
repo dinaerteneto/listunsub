@@ -20,6 +20,9 @@ const (
 	// GmailScope is the minimum OAuth scope needed to read message headers.
 	GmailScope = gmail.GmailMetadataScope
 
+	// GmailSendScope is the OAuth scope needed to send emails via Gmail API.
+	GmailSendScope = "https://www.googleapis.com/auth/gmail.send"
+
 	// gmailMaxResults is the maximum number of messages per page request.
 	gmailMaxResults = 100
 )
@@ -172,7 +175,7 @@ func NewOAuthConfig(clientID, clientSecret string) *oauth2.Config {
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
 		Endpoint:     google.Endpoint,
-		Scopes:       []string{GmailScope},
+		Scopes:       []string{GmailScope, GmailSendScope},
 		RedirectURL:  "http://localhost:8080/oauth2callback",
 	}
 }
