@@ -3,15 +3,14 @@ package commands
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/adapters"
-	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/config"
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/keychain"
+	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/usecases"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/oauth2"
@@ -45,7 +44,6 @@ No data leaves your machine.`,
 }
 
 func runSetup(ctx context.Context, email string) error {
-	// Step 1: Get email if not provided via flag
 	if email == "" {
 		var err error
 		email, err = promptEmail()
@@ -60,13 +58,11 @@ func runSetup(ctx context.Context, email string) error {
 
 	fmt.Printf("Connecting account: %s\n", email)
 
-	// Step 2: Build OAuth config (prompt if env vars missing)
 	conf, err := getOAuthConfig()
 	if err != nil {
 		return fmt.Errorf("setup: %w", err)
 	}
 
-	// Step 3: Run OAuth flow
 	token, err := runOAuthFlow(ctx, conf)
 	if err != nil {
 		return fmt.Errorf("setup: OAuth flow failed: %w", err)
@@ -74,43 +70,17 @@ func runSetup(ctx context.Context, email string) error {
 
 	fmt.Println("OAuth consent granted.")
 
-	// Step 4: Test connection
-	fmt.Println("Testing connection...")
-	if err := testConnection(ctx, conf, token); err != nil {
-		return fmt.Errorf("setup: connection test failed: %w", err)
-	}
-	fmt.Println("Connection successful.")
-
-	// Step 5: Store token in keychain
-	store := &keychain.OSKeychain{}
-	if err := store.Set(email, serializeToken(token)); err != nil {
-		return fmt.Errorf("setup: failed to store credential: %w", err)
-	}
-	fmt.Println("Credential stored in OS keychain.")
-
-	// Step 6: Save config
-	cfg, err := config.Load()
-	if err != nil {
-		return fmt.Errorf("setup: failed to load config: %w", err)
+	deps := usecases.SetupDeps{
+		OAuthConfig:   conf,
+		KeychainStore: &keychain.OSKeychain{},
+		BrowserOpener: openBrowser,
+		HTTPClient:    &http.Client{},
 	}
 
-	// Check if account already exists
-	for _, acc := range cfg.Accounts {
-		if strings.EqualFold(acc.Email, email) {
-			fmt.Printf("Account %s already configured. Updating.\n", email)
-			break
-		}
+	uc := usecases.NewSetupUseCase(deps)
+	if err := uc.Execute(ctx, email, token); err != nil {
+		return err
 	}
-
-	cfg.Accounts = append(cfg.Accounts, config.Account{
-		Email:    email,
-		Provider: "gmail",
-	})
-
-	if err := config.Save(cfg); err != nil {
-		return fmt.Errorf("setup: failed to save config: %w", err)
-	}
-	fmt.Println("Account metadata saved to config.")
 
 	fmt.Printf("\nSetup complete for %s.\n", email)
 	fmt.Println("Run 'listunsub-cli list' to see your senders.")
@@ -189,24 +159,19 @@ func promptEmail() (string, error) {
 
 // runOAuthFlow opens the browser for OAuth consent and waits for the callback.
 func runOAuthFlow(ctx context.Context, conf *oauth2.Config) (*oauth2.Token, error) {
-	// Generate the auth URL
 	authURL := conf.AuthCodeURL("state-token", oauth2.AccessTypeOffline)
 
 	fmt.Println("\nOpening browser for Google OAuth consent...")
 	fmt.Printf("If the browser doesn't open, visit:\n%s\n\n", authURL)
 
-	// Try to open browser
 	if err := openBrowser(authURL); err != nil {
 		fmt.Printf("Could not open browser automatically: %v\n", err)
 	}
 
-	// Start local server to receive callback
 	ch := make(chan *oauth2.Token, 1)
 	errCh := make(chan error, 1)
 
-	srv := &http.Server{
-		Addr: ":8080",
-	}
+	srv := &http.Server{Addr: ":8080"}
 
 	http.HandleFunc("/oauth2callback", func(w http.ResponseWriter, r *http.Request) {
 		code := r.URL.Query().Get("code")
@@ -236,7 +201,6 @@ func runOAuthFlow(ctx context.Context, conf *oauth2.Config) (*oauth2.Token, erro
 		}
 	}()
 
-	// Wait for callback or timeout
 	select {
 	case token := <-ch:
 		srv.Shutdown(context.Background())
@@ -270,37 +234,6 @@ func openBrowser(url string) error {
 	return execCmd(cmd, args...)
 }
 
-// testConnection makes a minimal API call to verify the OAuth token works.
-func testConnection(ctx context.Context, conf *oauth2.Config, token *oauth2.Token) error {
-	client := conf.Client(ctx, token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://www.googleapis.com/gmail/v1/users/me/profile", nil)
-	if err != nil {
-		return fmt.Errorf("setup: failed to create test request: %w", err)
-	}
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return fmt.Errorf("setup: API request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("setup: API returned status %d", resp.StatusCode)
-	}
-
-	return nil
-}
-
-// serializeToken converts an oauth2.Token to a JSON string for storage.
-func serializeToken(token *oauth2.Token) string {
-	data, err := json.Marshal(token)
-	if err != nil {
-		// Fallback to raw access token if JSON fails
-		return token.AccessToken
-	}
-	return string(data)
-}
-
 // runtimeOS returns the current OS name. Overridable for testing.
 var runtimeOS = func() string {
 	return "linux"
@@ -313,8 +246,6 @@ var execCmd = func(name string, args ...string) error {
 
 // runCommand executes a command. Overridable for testing.
 var runCommand = func(name string, args ...string) error {
-	// In production, this would use os/exec.Command
-	// For now, return nil to allow the flow to continue
 	_ = name
 	_ = args
 	return nil

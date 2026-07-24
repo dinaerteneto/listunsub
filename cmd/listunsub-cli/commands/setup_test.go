@@ -6,8 +6,6 @@ import (
 	"testing"
 
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/adapters"
-
-	"golang.org/x/oauth2"
 )
 
 func TestPromptEmail_Valid(t *testing.T) {
@@ -52,31 +50,13 @@ func TestGetOAuthConfig_MissingEnvVars(t *testing.T) {
 	}
 }
 
-func TestSerializeToken_JSON(t *testing.T) {
-	token := &oauth2.Token{
-		AccessToken:  "test-access-token",
-		TokenType:    "Bearer",
-		RefreshToken: "test-refresh-token",
+func TestSetupCmd_Help(t *testing.T) {
+	cmd := NewSetupCmd()
+	if cmd.Use != "setup" {
+		t.Errorf("Use = %q, want %q", cmd.Use, "setup")
 	}
-
-	serialized := serializeToken(token)
-	if !strings.HasPrefix(serialized, "{") {
-		t.Errorf("expected JSON output, got %q", serialized)
-	}
-	if !strings.Contains(serialized, "test-access-token") {
-		t.Errorf("missing access token in serialized output: %q", serialized)
-	}
-}
-
-func TestSerializeToken_Fallback(t *testing.T) {
-	// Test that the function handles normal tokens correctly
-	token := &oauth2.Token{
-		AccessToken: "simple-token",
-	}
-
-	serialized := serializeToken(token)
-	if !strings.Contains(serialized, "simple-token") {
-		t.Errorf("missing access token in serialized output: %q", serialized)
+	if cmd.Short == "" {
+		t.Error("Short description is empty")
 	}
 }
 
