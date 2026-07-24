@@ -34,6 +34,11 @@ const (
 
 	// gmailMaxResults is the maximum number of messages per page request.
 	gmailMaxResults = 100
+
+	// gmailMaxConcurrentGets caps concurrent Messages.Get calls per page to
+	// avoid bursting past Gmail's per-user rate limit (250 quota units/sec;
+	// each Get costs 5 units, so 100 concurrent requests blow through it).
+	gmailMaxConcurrentGets = 10
 )
 
 // isRateLimitError checks if an error is a retryable rate limit error.
@@ -298,19 +303,23 @@ func extractHeadersFromMessage(msg *gmail.Message) RawHeaders {
 	return headers
 }
 
-// fetchHeadersConcurrent fetches headers for multiple messages concurrently.
-// HTTP/2 multiplexes the requests automatically.
+// fetchHeadersConcurrent fetches headers for multiple messages concurrently,
+// bounded by gmailMaxConcurrentGets to stay under Gmail's burst rate limit.
 func (g *GmailAdapter) fetchHeadersConcurrent(ctx context.Context, svc *gmail.Service, messages []*gmail.Message, targetSenders []string) []RawHeaders {
 	var (
 		mu      sync.Mutex
 		results []RawHeaders
 		wg      sync.WaitGroup
+		sem     = make(chan struct{}, gmailMaxConcurrentGets)
 	)
 
 	for _, msg := range messages {
 		wg.Add(1)
 		go func(msgID string) {
 			defer wg.Done()
+
+			sem <- struct{}{}
+			defer func() { <-sem }()
 
 			call := svc.Users.Messages.Get("me", msgID).
 				Format("metadata").
