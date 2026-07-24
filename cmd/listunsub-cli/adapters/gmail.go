@@ -18,8 +18,10 @@ import (
 )
 
 const (
-	// GmailScope is the minimum OAuth scope needed to read message headers.
-	GmailScope = gmail.GmailMetadataScope
+	// GmailScope is the OAuth scope needed to read message headers and search.
+	// Note: GmailMetadataScope does not support the 'q' parameter.
+	// Users who previously authorized with GmailMetadataScope must re-authorize.
+	GmailScope = gmail.GmailReadonlyScope
 
 	// GmailSendScope is the OAuth scope needed to send emails via Gmail API.
 	GmailSendScope = "https://www.googleapis.com/auth/gmail.send"
