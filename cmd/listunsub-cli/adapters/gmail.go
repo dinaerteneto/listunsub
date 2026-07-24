@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/keychain"
 
@@ -46,6 +47,10 @@ var _ MailSource = (*GmailAdapter)(nil)
 // given target senders. An empty targetSenders slice fetches all messages.
 // Passing nil or an empty FetchOptions preserves backward-compatible behavior.
 func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *FetchOptions) ([]RawHeaders, error) {
+	if opts == nil {
+		opts = &FetchOptions{}
+	}
+
 	svc, err := g.gmailService(ctx)
 	if err != nil {
 		return nil, err
@@ -53,14 +58,31 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *
 
 	var allHeaders []RawHeaders
 	var pageToken string
-	var pageNum, msgsSeen int
+	var pageNum int
+	var msgsSeen int
+
+	startPage := 1
+	if opts.StartPage > 1 {
+		startPage = opts.StartPage
+	}
+	pageNum = startPage - 1 // will increment to startPage on first iteration
 
 	for {
 		pageNum++
+
+		// Stop if we've passed the stop page
+		if opts.StopPage > 0 && pageNum > opts.StopPage {
+			break
+		}
+
+		// List message IDs for this page
 		call := svc.Users.Messages.List("me").
 			MaxResults(gmailMaxResults).
 			Fields("messages(id)", "nextPageToken")
 
+		if opts.SearchQuery != "" {
+			call = call.Q(opts.SearchQuery)
+		}
 		if pageToken != "" {
 			call = call.PageToken(pageToken)
 		}
@@ -70,27 +92,39 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *
 			return nil, fmt.Errorf("adapters: Gmail API list failed: %w", err)
 		}
 
+		// Skip pages before StartPage (don't process, don't callback)
+		if pageNum < startPage {
+			pageToken = resp.NextPageToken
+			if pageToken == "" {
+				break
+			}
+			continue
+		}
+
 		if g.verbose {
 			fmt.Fprintf(os.Stderr, "  page %d: %d messages\n", pageNum, len(resp.Messages))
 		}
 
-		for _, msg := range resp.Messages {
-			msgsSeen++
-			if g.verbose && msgsSeen%25 == 0 {
-				fmt.Fprintf(os.Stderr, "  ...%d messages processed, %d matched so far\n", msgsSeen, len(allHeaders))
+		// Skip empty pages
+		if len(resp.Messages) == 0 {
+			pageToken = resp.NextPageToken
+			if pageToken == "" {
+				break
 			}
+			continue
+		}
 
-			headers, err := g.fetchMessageHeaders(ctx, svc, msg.Id)
-			if err != nil {
-				// Log and skip individual message failures — don't abort the whole scan
-				continue
+		// Fetch headers concurrently for all messages on this page
+		pageHeaders := g.fetchHeadersConcurrent(ctx, svc, resp.Messages, targetSenders)
+		msgsSeen += len(resp.Messages)
+
+		allHeaders = append(allHeaders, pageHeaders...)
+
+		// Callback with page data
+		if opts.OnPageComplete != nil {
+			if err := opts.OnPageComplete(pageNum, pageHeaders); err != nil {
+				fmt.Fprintf(os.Stderr, "  warning: OnPageComplete callback failed for page %d: %v\n", pageNum, err)
 			}
-
-			if len(targetSenders) > 0 && !senderMatches(headers.Sender, targetSenders) {
-				continue
-			}
-
-			allHeaders = append(allHeaders, headers)
 		}
 
 		pageToken = resp.NextPageToken
@@ -132,18 +166,12 @@ func (g *GmailAdapter) gmailService(ctx context.Context) (*gmail.Service, error)
 	return svc, nil
 }
 
-// fetchMessageHeaders retrieves the List-Unsubscribe and List-Unsubscribe-Post
-// headers for a single message by ID.
-func (g *GmailAdapter) fetchMessageHeaders(ctx context.Context, svc *gmail.Service, msgID string) (RawHeaders, error) {
-	msg, err := svc.Users.Messages.Get("me", msgID).
-		Format("metadata").
-		Fields("payload/headers").
-		Do()
-	if err != nil {
-		return RawHeaders{}, fmt.Errorf("adapters: Gmail API get message %q failed: %w", msgID, err)
-	}
-
+// extractHeadersFromMessage extracts RawHeaders from a Gmail Message.
+func extractHeadersFromMessage(msg *gmail.Message) RawHeaders {
 	var headers RawHeaders
+	if msg.Payload == nil {
+		return headers
+	}
 	for _, h := range msg.Payload.Headers {
 		switch h.Name {
 		case "From":
@@ -154,8 +182,45 @@ func (g *GmailAdapter) fetchMessageHeaders(ctx context.Context, svc *gmail.Servi
 			headers.ListUnsubscribePost = h.Value
 		}
 	}
+	return headers
+}
 
-	return headers, nil
+// fetchHeadersConcurrent fetches headers for multiple messages concurrently.
+// HTTP/2 multiplexes the requests automatically.
+func (g *GmailAdapter) fetchHeadersConcurrent(ctx context.Context, svc *gmail.Service, messages []*gmail.Message, targetSenders []string) []RawHeaders {
+	var (
+		mu      sync.Mutex
+		results []RawHeaders
+		wg      sync.WaitGroup
+	)
+
+	for _, msg := range messages {
+		wg.Add(1)
+		go func(msgID string) {
+			defer wg.Done()
+
+			m, err := svc.Users.Messages.Get("me", msgID).
+				Format("metadata").
+				Fields("payload/headers").
+				Do()
+			if err != nil {
+				// Log and skip individual message failures
+				return
+			}
+
+			headers := extractHeadersFromMessage(m)
+			if len(targetSenders) > 0 && !senderMatches(headers.Sender, targetSenders) {
+				return
+			}
+
+			mu.Lock()
+			results = append(results, headers)
+			mu.Unlock()
+		}(msg.Id)
+	}
+
+	wg.Wait()
+	return results
 }
 
 // OAuthConfig returns the OAuth2 config from environment variables.
