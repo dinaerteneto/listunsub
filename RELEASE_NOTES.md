@@ -1,3 +1,16 @@
+# Release Notes — v0.3.0
+
+## listunsub-cli — Progresso de scan + export JSON
+
+### CLI
+- **list**: nova flag `-v/--verbose` — mostra progresso do scan (página e mensagens processadas) pra deixar claro que o comando não travou em inboxes grandes
+- **list**: nova flag `-o/--output` — salva o resultado (sender, contagem de mensagens, suporte a one-click, links mailto/http) em JSON no caminho informado
+
+### Docs
+- README atualizado com exemplos das novas flags `-v` e `-o`
+
+---
+
 # Release Notes — v0.2.0
 
 ## listunsub-cli — Setup interativo + docs de OAuth
