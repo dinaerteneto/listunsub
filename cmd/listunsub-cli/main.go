@@ -25,6 +25,7 @@ func init() {
 	rootCmd.AddCommand(commands.NewSetupCmd())
 	rootCmd.AddCommand(commands.NewListCmd())
 	rootCmd.AddCommand(commands.NewConfigCmd())
+	rootCmd.AddCommand(commands.NewUnsubscribeCmd())
 }
 
 func main() {
