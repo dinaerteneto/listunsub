@@ -9,7 +9,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "0.3.0"
+const version = "0.7.0"
 
 var rootCmd = &cobra.Command{
 	Use:   "listunsub-cli",
@@ -26,6 +26,7 @@ func init() {
 	rootCmd.AddCommand(commands.NewListCmd())
 	rootCmd.AddCommand(commands.NewConfigCmd())
 	rootCmd.AddCommand(commands.NewUnsubscribeCmd())
+	rootCmd.AddCommand(commands.NewCleanCmd())
 }
 
 func main() {

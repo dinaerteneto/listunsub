@@ -26,6 +26,9 @@ const (
 	// GmailSendScope is the OAuth scope needed to send emails via Gmail API.
 	GmailSendScope = "https://www.googleapis.com/auth/gmail.send"
 
+	// GmailModifyScope is the OAuth scope needed to modify messages (e.g., move to trash).
+	GmailModifyScope = "https://www.googleapis.com/auth/gmail.modify"
+
 	// gmailMaxResults is the maximum number of messages per page request.
 	gmailMaxResults = 100
 )
@@ -42,8 +45,9 @@ func NewGmailAdapter(email string, store keychain.Store, verbose bool) *GmailAda
 	return &GmailAdapter{email: email, store: store, verbose: verbose}
 }
 
-// Ensure GmailAdapter implements MailSource at compile time.
+// Ensure GmailAdapter implements MailSource and MessageModifier at compile time.
 var _ MailSource = (*GmailAdapter)(nil)
+var _ MessageModifier = (*GmailAdapter)(nil)
 
 // Fetch retrieves raw unsubscribe-related headers for messages matching the
 // given target senders. An empty targetSenders slice fetches all messages.
@@ -140,6 +144,58 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *
 	}
 
 	return allHeaders, nil
+}
+
+// FetchMessageIDs retrieves message IDs matching the given query.
+func (g *GmailAdapter) FetchMessageIDs(ctx context.Context, query string) ([]string, error) {
+	svc, err := g.gmailService(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	var ids []string
+	var pageToken string
+
+	for {
+		call := svc.Users.Messages.List("me").MaxResults(gmailMaxResults).Fields("messages(id)", "nextPageToken")
+		if query != "" {
+			call = call.Q(query)
+		}
+		if pageToken != "" {
+			call = call.PageToken(pageToken)
+		}
+
+		resp, err := call.Do()
+		if err != nil {
+			return nil, fmt.Errorf("adapters: failed to list messages: %w", err)
+		}
+
+		for _, msg := range resp.Messages {
+			ids = append(ids, msg.Id)
+		}
+
+		pageToken = resp.NextPageToken
+		if pageToken == "" {
+			break
+		}
+	}
+
+	return ids, nil
+}
+
+// TrashMessages moves the specified message IDs to the trash.
+func (g *GmailAdapter) TrashMessages(ctx context.Context, messageIDs []string) error {
+	svc, err := g.gmailService(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, id := range messageIDs {
+		if _, err := svc.Users.Messages.Trash("me", id).Do(); err != nil {
+			return fmt.Errorf("adapters: failed to trash message %q: %w", id, err)
+		}
+	}
+	return nil
 }
 
 // gmailService creates an authenticated Gmail API client using the OAuth token from keychain.
@@ -243,7 +299,7 @@ func NewOAuthConfig(clientID, clientSecret string) *oauth2.Config {
 		ClientID:     clientID,
 		ClientSecret: clientSecret,
 		Endpoint:     google.Endpoint,
-		Scopes:       []string{GmailScope, GmailSendScope},
+		Scopes:       []string{GmailScope, GmailSendScope, GmailModifyScope},
 		RedirectURL:  "http://localhost:8080/oauth2callback",
 	}
 }

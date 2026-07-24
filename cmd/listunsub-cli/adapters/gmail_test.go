@@ -196,14 +196,17 @@ func TestOAuthConfig_ValidVars(t *testing.T) {
 	if conf.ClientSecret != "test-secret" {
 		t.Errorf("ClientSecret = %q, want %q", conf.ClientSecret, "test-secret")
 	}
-	if len(conf.Scopes) != 2 {
-		t.Fatalf("expected 2 scopes, got %d: %v", len(conf.Scopes), conf.Scopes)
+	if len(conf.Scopes) != 3 {
+		t.Fatalf("expected 3 scopes, got %d: %v", len(conf.Scopes), conf.Scopes)
 	}
 	if conf.Scopes[0] != GmailScope {
 		t.Errorf("Scopes[0] = %q, want %q", conf.Scopes[0], GmailScope)
 	}
 	if conf.Scopes[1] != GmailSendScope {
 		t.Errorf("Scopes[1] = %q, want %q", conf.Scopes[1], GmailSendScope)
+	}
+	if conf.Scopes[2] != GmailModifyScope {
+		t.Errorf("Scopes[2] = %q, want %q", conf.Scopes[2], GmailModifyScope)
 	}
 }
 

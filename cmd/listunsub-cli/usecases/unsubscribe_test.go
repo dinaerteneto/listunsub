@@ -15,10 +15,15 @@ import (
 type mockMailSourceForUnsub struct {
 	headers []adapters.RawHeaders
 	err     error
+	ids     []string
 }
 
 func (m *mockMailSourceForUnsub) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
 	return m.headers, m.err
+}
+
+func (m *mockMailSourceForUnsub) FetchMessageIDs(ctx context.Context, query string) ([]string, error) {
+	return m.ids, m.err
 }
 
 // mockPrompter is a test double for Prompter.

@@ -25,4 +25,13 @@ type MailSource interface {
 	// given target senders. An empty targetSenders slice fetches all messages.
 	// Passing nil or an empty FetchOptions preserves backward-compatible behavior.
 	Fetch(ctx context.Context, targetSenders []string, opts *FetchOptions) ([]RawHeaders, error)
+	
+	// FetchMessageIDs retrieves message IDs for messages matching the given query.
+	FetchMessageIDs(ctx context.Context, query string) ([]string, error)
+}
+
+// MessageModifier abstracts mailbox operations that modify messages.
+type MessageModifier interface {
+	// TrashMessages moves the specified message IDs to the trash.
+	TrashMessages(ctx context.Context, messageIDs []string) error
 }

@@ -12,10 +12,15 @@ import (
 type mockMailSource struct {
 	headers []adapters.RawHeaders
 	err     error
+	ids     []string
 }
 
 func (m *mockMailSource) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
 	return m.headers, m.err
+}
+
+func (m *mockMailSource) FetchMessageIDs(ctx context.Context, query string) ([]string, error) {
+	return m.ids, m.err
 }
 
 func TestListUseCase_Execute_MultipleSenders(t *testing.T) {
@@ -213,6 +218,7 @@ type mockMailSourceWithOpts struct {
 	headers     []adapters.RawHeaders
 	err         error
 	captureOpts func(*adapters.FetchOptions)
+	ids         []string
 }
 
 func (m *mockMailSourceWithOpts) Fetch(ctx context.Context, targetSenders []string, opts *adapters.FetchOptions) ([]adapters.RawHeaders, error) {
@@ -220,4 +226,8 @@ func (m *mockMailSourceWithOpts) Fetch(ctx context.Context, targetSenders []stri
 		m.captureOpts(opts)
 	}
 	return m.headers, m.err
+}
+
+func (m *mockMailSourceWithOpts) FetchMessageIDs(ctx context.Context, query string) ([]string, error) {
+	return m.ids, m.err
 }
