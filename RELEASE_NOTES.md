@@ -1,3 +1,18 @@
+# Release Notes — v0.7.1
+
+## listunsub-cli — Retry logic for API rate limits
+
+### Resiliência
+- **Retry automático** — quando a API do Gmail retorna `429` ou `403 (Quota exceeded)`, o comando aguarda e tenta novamente.
+- **Backoff exponencial** — espera 2s, 4s, 8s entre tentativas (máx 3 retries).
+- **Verbose logging** — mostra aviso `⚠ rate limit exceeded, waiting 2s...` quando ativo.
+- **Aplicação global** — retry implementado para `List`, `Get` e `Trash` operations.
+
+### Testes
+- **149 testes** passando em 7 pacotes.
+
+---
+
 # Release Notes — v0.7.0
 
 ## listunsub-cli — Clean command + email deletion
