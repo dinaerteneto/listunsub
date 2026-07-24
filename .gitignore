@@ -4,11 +4,20 @@
 # Compozy task files
 .compozy/
 
+# Superpowers task files
+.superpowers/
+
 # Claude Skills
 .claude/
 
+# GitNexus agent index doc
+AGENTS.md
+
 # Design docs (internal)
 docs/
+
+# Scan output (may contain sender addresses / unsubscribe links)
+cmd/listunsub-cli/output/
 
 # Binaries
 *_test
