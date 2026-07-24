@@ -1,7 +1,10 @@
+# Environment variables
+.env
+
 # Compozy task files
 .compozy/
 
-# Claude
+# Claude Skills
 .claude/
 
 # Design docs (internal)
@@ -9,7 +12,7 @@ docs/
 
 # Binaries
 *_test
-listunsub-cli
+/cmd/listunsub-cli/listunsub-cli
 examples/basic/basic
 
 # OS files
