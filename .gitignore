@@ -1,6 +1,9 @@
 # Compozy task files
 .compozy/
 
+# Claude
+.claude/
+
 # Design docs (internal)
 docs/
 

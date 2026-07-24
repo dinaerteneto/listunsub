@@ -3,17 +3,20 @@ package adapters
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/dinaerteneto/listunsub/cmd/listunsub-cli/keychain"
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
 	"google.golang.org/api/gmail/v1"
+	"google.golang.org/api/googleapi"
 	"google.golang.org/api/option"
 )
 
@@ -32,6 +35,51 @@ const (
 	// gmailMaxResults is the maximum number of messages per page request.
 	gmailMaxResults = 100
 )
+
+// isRateLimitError checks if an error is a retryable rate limit error.
+func isRateLimitError(err error) bool {
+	if err == nil {
+		return false
+	}
+	var gErr *googleapi.Error
+	if ok := errors.As(err, &gErr); ok {
+		if gErr.Code == 429 {
+			return true
+		}
+		if gErr.Code == 403 {
+			for _, e := range gErr.Errors {
+				if e.Reason == "rateLimitExceeded" {
+					return true
+				}
+			}
+			if strings.Contains(gErr.Message, "Quota exceeded") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// doWithRetry executes an operation with exponential backoff on rate limit errors.
+func doWithRetry[T any](op func() (T, error), maxRetries int, verbose bool) (T, error) {
+	var result T
+	var err error
+	for i := 0; i <= maxRetries; i++ {
+		result, err = op()
+		if err == nil {
+			return result, nil
+		}
+		if !isRateLimitError(err) {
+			return result, err
+		}
+		wait := time.Duration(1<<uint(i)) * 2 * time.Second // 2s, 4s, 8s...
+		if verbose {
+			fmt.Fprintf(os.Stderr, "  ⚠ rate limit exceeded, waiting %v before retry (attempt %d/%d)...\n", wait, i+1, maxRetries)
+		}
+		time.Sleep(wait)
+	}
+	return result, err
+}
 
 // GmailAdapter implements MailSource using the Gmail REST API with OAuth2.
 type GmailAdapter struct {
@@ -93,7 +141,9 @@ func (g *GmailAdapter) Fetch(ctx context.Context, targetSenders []string, opts *
 			call = call.PageToken(pageToken)
 		}
 
-		resp, err := call.Do()
+		resp, err := doWithRetry(func() (*gmail.ListMessagesResponse, error) {
+			return call.Do()
+		}, 3, g.verbose)
 		if err != nil {
 			return nil, fmt.Errorf("adapters: Gmail API list failed: %w", err)
 		}
@@ -165,7 +215,9 @@ func (g *GmailAdapter) FetchMessageIDs(ctx context.Context, query string) ([]str
 			call = call.PageToken(pageToken)
 		}
 
-		resp, err := call.Do()
+		resp, err := doWithRetry(func() (*gmail.ListMessagesResponse, error) {
+			return call.Do()
+		}, 3, g.verbose)
 		if err != nil {
 			return nil, fmt.Errorf("adapters: failed to list messages: %w", err)
 		}
@@ -191,7 +243,10 @@ func (g *GmailAdapter) TrashMessages(ctx context.Context, messageIDs []string) e
 	}
 
 	for _, id := range messageIDs {
-		if _, err := svc.Users.Messages.Trash("me", id).Do(); err != nil {
+		call := svc.Users.Messages.Trash("me", id)
+		if _, err := doWithRetry(func() (*gmail.Message, error) {
+			return call.Do()
+		}, 3, g.verbose); err != nil {
 			return fmt.Errorf("adapters: failed to trash message %q: %w", id, err)
 		}
 	}
@@ -257,10 +312,13 @@ func (g *GmailAdapter) fetchHeadersConcurrent(ctx context.Context, svc *gmail.Se
 		go func(msgID string) {
 			defer wg.Done()
 
-			m, err := svc.Users.Messages.Get("me", msgID).
+			call := svc.Users.Messages.Get("me", msgID).
 				Format("metadata").
-				Fields("payload/headers").
-				Do()
+				Fields("payload/headers")
+
+			m, err := doWithRetry(func() (*gmail.Message, error) {
+				return call.Do()
+			}, 3, g.verbose)
 			if err != nil {
 				// Log and skip individual message failures
 				return
