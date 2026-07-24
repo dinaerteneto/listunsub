@@ -208,7 +208,34 @@ O batch mode:
 - Output com progresso: `[1/42] sender ✓ http (200)`
 - Resumo final: `Done: 38 succeeded, 3 failed, 1 skipped`
 
-### 5. Adicionando um Novo Adapter
+### 5. Limpar e-mails dos remetentes
+
+Para remover todos os e-mails dos remetentes escaneados, use o comando `clean`:
+
+```bash
+# Dry-run (padrão): mostra quantos e-mails seriam movidos para a lixeira
+listunsub-cli clean --from-latest-run
+
+# Executar a limpeza real
+listunsub-cli clean --from-latest-run --execute
+
+# Executar sem confirmação (modo silencioso)
+listunsub-cli clean --from-latest-run --execute --yes
+
+# De um arquivo JSON específico
+listunsub-cli clean --from-json output/run-*/page-001.json --execute --yes
+```
+
+O comando `clean`:
+- Busca todos os e-mails de cada sender usando a API do Gmail
+- Move os e-mails para a **Lixeira** (recuperável por 30 dias)
+- Rate limiting: max 5 requests concorrentes + delay de 200ms
+- Output com progresso: `[1/42] sender ✓ 15/15 trashed`
+- Resumo final: `Done: 38 succeeded, 3 failed, 1 skipped`
+
+> **Nota**: O escopo `gmail.modify` é necessário para esta funcionalidade. Se você nunca autorizou este escopo, rode `listunsub-cli setup --email <email>` para re-autorizar.
+
+### 6. Adicionando um Novo Adapter
 
 O CLI usa o padrão **Adapter** com uma interface `MailSource` que abstrai o provedor de e-mail. Adicionar suporte a um novo provedor (Outlook, Yahoo, IMAP genérico) requer apenas:
 

@@ -1,3 +1,27 @@
+# Release Notes — v0.7.0
+
+## listunsub-cli — Clean command + email deletion
+
+### Clean Command
+- **listunsub-cli clean --from-latest-run** — move all emails from scanned senders to trash
+- **listunsub-cli clean --from-json \<file\>** — clean emails from a specific JSON file
+- **listunsub-cli clean --from-latest-run --execute --yes** — clean without confirmation
+- **Dry-run por padrão** — mostra quantos e-mails seriam movidos para a lixeira
+- **Rate limiting** — same semaphore + delay pattern as unsubscribe
+- **Batch output** — progresso `[N/total] sender ✓ X/Y trashed` + resumo final
+
+### Gmail API
+- **GmailModifyScope** — novo escopo OAuth necessário para modificar mensagens (mover para lixeira)
+- **FetchMessageIDs** — novo método para buscar IDs de mensagens por query
+- **TrashMessages** — novo método para mover mensagens para a lixeira
+- Usuários existentes precisam re-autorizar: `listunsub-cli setup --email <email>`
+
+### Testes
+- **149 testes** passando em 7 pacotes
+- Novos testes para `CleanUseCase`, `clean` command flags, `FetchMessageIDs`
+
+---
+
 # Release Notes — v0.6.0
 
 ## listunsub-cli — Batch unsubscribe + rate limiting
