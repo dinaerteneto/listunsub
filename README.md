@@ -114,6 +114,12 @@ noreply@sendgrid.net        8         Yes
 Flags opcionais:
 - `--email` — escolhe qual conta escanear (default: primeira configurada)
 - `--show-links` — mostra URLs/mailto de unsubscribe
+- `-v`, `--verbose` — mostra progresso do scan (página e mensagens processadas), útil em inbox grande
+- `-o`, `--output` — salva o resultado em JSON no caminho informado (sender, contagem, one-click, mailto/http)
+
+```bash
+listunsub-cli list -v -o unsubscribes.json
+```
 
 ### 3. Gerenciar contas
 
