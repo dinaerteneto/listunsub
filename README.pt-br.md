@@ -2,6 +2,8 @@
 
 # listunsub
 
+![Version](https://img.shields.io/badge/version-0.8.0-informational) ![Go](https://img.shields.io/badge/go-1.25%2B-00ADD8) ![License](https://img.shields.io/badge/license-MIT-green)
+
 Toolkit open-source (MIT) pra higiene de descadastro de e-mail. Duas partes:
 
 1. **Lib Go** — parseia headers `List-Unsubscribe` (RFC 2369) e `List-Unsubscribe-Post` (RFC 8058) pra determinar como um remetente pode ser descadastrado. Zero dependências externas.
@@ -236,6 +238,12 @@ O comando `clean`:
 - Resumo final: `Done: 38 succeeded, 3 failed, 1 skipped`
 
 > **Nota**: O escopo `gmail.modify` é necessário para esta funcionalidade. Se você nunca autorizou este escopo, rode `listunsub-cli setup --email <email>` para re-autorizar.
+
+### Rodada real
+
+`list -v` seguido de `clean --execute` numa caixa pessoal com anos de inscrições esquecidas (nomes de remetentes anonimizados):
+
+![listunsub-cli encontrando 55.214 mensagens em 340 remetentes, e movendo tudo pra lixeira](assets/terminal-demo.png)
 
 ### 6. Adicionando um Novo Adapter
 

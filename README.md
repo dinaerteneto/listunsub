@@ -2,6 +2,8 @@
 
 # listunsub
 
+![Version](https://img.shields.io/badge/version-0.8.0-informational) ![Go](https://img.shields.io/badge/go-1.25%2B-00ADD8) ![License](https://img.shields.io/badge/license-MIT-green)
+
 Open-source (MIT) toolkit for email unsubscribe hygiene. Two parts:
 
 1. **Go library** — parses `List-Unsubscribe` (RFC 2369) and `List-Unsubscribe-Post` (RFC 8058) headers to determine how a sender can be unsubscribed. Zero external dependencies.
@@ -236,6 +238,12 @@ The `clean` command:
 - Final summary: `Done: 38 succeeded, 3 failed, 1 skipped`
 
 > **Note**: the `gmail.modify` scope is required for this feature. If you never authorized this scope, run `listunsub-cli setup --email <email>` to re-authorize.
+
+### Real run
+
+`list -v` followed by `clean --execute` against a personal inbox that had years of forgotten subscriptions (sender names anonymized):
+
+![listunsub-cli finding 55,214 messages across 340 senders, then moving them all to trash](assets/terminal-demo.png)
 
 ### 6. Adding a new adapter
 
